@@ -60,7 +60,7 @@ if (-not $PythonExe) {
     exit 1
 }
 
-$VersionRaw = & $PythonExe -c "import sys; print('%d.%d' % sys.version_info[:2])"
+$VersionRaw = & $PythonExe -c "import sys; print('%d.%d.%d' % sys.version_info[:3])"
 $Parts = $VersionRaw.Trim().Split('.')
 if ([int]$Parts[0] -lt 3 -or ([int]$Parts[0] -eq 3 -and [int]$Parts[1] -lt 13)) {
     Write-Err "需要 Python >= 3.13，当前为 $VersionRaw"
