@@ -16,16 +16,18 @@ A collection of developer utilities for the Omni Suite pipeline.
 | `phase1_runner.py` | Phase 1 comprehensive format matrix test runner. Tests OPP→OL→ORF across all input formats, output formats, language pairs, and pipeline paths. | Batch pipeline verification across the full format matrix. |
 | `report_comparison.py` | Content + structure acceptance report for one OPP→OL→ORF run. Reads DOCX via `word/document.xml` (`w:t`), enforces `source_lang_residue` / `skipped_units` / `tag_residue` / `llm_refusal` gates plus exact paragraph/image/position parity (exit 0 = PASS, 1 = FAIL/INCOMPLETE, 2 = input error). Writes `<run_dir>/Comparison-Report-Detailed.md`. | `python scripts/report_comparison.py <run_id> [--runs-base DIR] [--suite DIR] [--path A]... [--json]` |
 | `setup_dev.sh` | Omni Suite dev environment setup. Detects OS + Python version, auto-clones the 3 sub-repos (OPP/OL/ORF) if missing, creates/activates shared venv, installs all modules in editable mode, copies `.env.example`, verifies pandoc. | First-time setup on a new machine or after a fresh clone. |
+| `setup_dev.ps1` | Native-Windows twin of `setup_dev.sh` (no WSL needed). Builds `.venv_win/`, auto-clones missing sub-repos (Step 1.5, same `OMNI_*_URL` overrides, #462), pip editable install of root + 3 sub-repos, version check vs `COMPATIBILITY.md`, `.env`, pandoc, C-3 smoke. | First-time setup on Windows without WSL. |
 | `sync_shallow.sh` | **DEPRECATED** — stub that errors with a clear message. Previously synced git submodules; OPP/OL/ORF are now regular top-level directories. | Should not be used; kept for reference. |
 | `sync_version_docs.py` | Sync version tables in top-level docs (README, AGENTS, COMPATIBILITY) from `pyproject.toml`. Single source of truth. | After version bumps, to keep documentation in sync. |
 | `test_setup_dev_layout.sh` | Tests for `setup_dev.sh` WORKSPACE_ROOT layout detection (e2e#18). Verifies child layout and standalone layout detection. | After modifying `setup_dev.sh` to verify layout detection still works. |
+| `test_setup_dev_clone.ps1` | Tests for `setup_dev.ps1` auto-clone (`Initialize-SubRepos`, #462): fresh clone from `OMNI_*_URL` fixtures, idempotent re-run, re-clone after deleting one sub-repo, and both failure paths (bad URL, non-clone dir). Windows-only; skips on other hosts. | After modifying the clone logic in `setup_dev.ps1`. |
 | `validate_docx_rids.py` | Validate that all `<w:drawing>` rId references exist in `<Relationships>` for a given DOCX file. | Debugging broken image references in DOCX output. |
 | `verify_mcp.py` | MCP smoke test orchestrator. Runs the comprehensive MCP smoke test suite and reports per-module results. | After MCP server changes to confirm all tools respond correctly. |
 | `verify_usability.py` | Thin pytest orchestrator for usability verification. Runs focused test suites per module, reports a pass/fail matrix. Exits 0 only if ALL groups pass. | Quick sanity check that all modules are basically functional. |
 
 ## Auto-clone Behavior
 
-`setup_dev.sh` automatically clones the 3 sub-repos (`Omni_Pre_Processor/`, `Omni_Localizer/`, `Omni_Re_Formatter/`) if they are missing — e.g., after a fresh `git clone` of the suite. Step 1.5 runs right after OS detection and before the Python version check.
+Both entry points automatically clone the 3 sub-repos (`Omni_Pre_Processor/`, `Omni_Localizer/`, `Omni_Re_Formatter/`) if they are missing — e.g., after a fresh `git clone` of the suite: `setup_dev.sh` at Step 1.5 (right after OS detection, before the Python check) and `setup_dev.ps1` at Step 1.5 (after the Python check, before venv creation; #462). A directory that exists without `.git` is reported as an actionable error instead of being clobbered.
 
 Clone URLs can be overridden via environment variables:
 

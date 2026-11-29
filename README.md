@@ -109,8 +109,12 @@ python3 --version   # 必须 >= 3.13
 ## 快速上手
 
 ```bash
-# 1. Sub-repos are independent — pull updates inside each directory
-#    cd Omni_Pre_Processor && git pull origin main
+# 1. 克隆三个子仓（OPP / OL / ORF）—— 套件仓本身不含它们，缺了装不了：
+#    git clone --depth 1 https://github.com/1StepMore/Omni_Pre_Processor.git
+#    git clone --depth 1 https://github.com/1StepMore/Omni_Localizer.git
+#    git clone --depth 1 https://github.com/1StepMore/Omni_Re_Formatter.git
+#    （子仓相互独立：已有目录时进入目录 git pull origin main 拉更新即可；
+#     setup_dev 脚本也会自动补齐缺失的子仓——.sh 与 .ps1 两侧同语义，#456/#462）
 
 # 2. 安装（root workspace，Phase C1）
 bash scripts/setup_dev.sh
@@ -135,7 +139,8 @@ omni-suite pipeline document.docx --keep-intermediate # 保留 /tmp/omni-suite-p
 > **Windows（原生 PowerShell，非 WSL）**：`.venv_ol/` 是 Linux venv（`bin/` 布局 + ELF
 > 解释器），在原生 Windows 上无法创建或激活。改用
 > `powershell -ExecutionPolicy Bypass -File scripts/setup_dev.ps1` —— 它在 `.venv_win/`
-> 建独立原生 venv、editable 安装根工程 + OPP/OL/ORF，并跑 C-3 契约冒烟门禁；
+> 建独立原生 venv、自动克隆缺失的子仓（同 `setup_dev.sh` 的 Step 1.5，#462）、
+> editable 安装根工程 + OPP/OL/ORF，并跑 C-3 契约冒烟门禁；
 > 加 `-CheckOnly` 只做校验不安装。详见 §工程规范 risk #5（`docs/project-health-report-2026-09-17.md`）。
 
 > **Git Bash（MINGW64）下的两点设计行为**（issue #177 §4 的「维持现状 + 文档注明」处置）：
