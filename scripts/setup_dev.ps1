@@ -104,9 +104,21 @@ function Initialize-SubRepos {
             exit 1
         }
         Write-Info "Cloning $repo from $Url"
-        & git clone --depth 1 $Url $Target
-        if ($LASTEXITCODE -ne 0) {
-            Write-Err "Failed to clone $repo. Run manually: git clone --depth 1 $Url <目标目录>"
+        # 一次 TLS 抖动不该让「一条命令自举」整体失败（#467）：有限重试 3 次、
+        # 间隔 5s，重试前清掉半成品目录；仍失败则保留可行动报错。
+        # 与 setup_dev.sh 的 clone_submodules_if_needed() 重试语义（#469）对齐。
+        $Cloned = $false
+        for ($Attempt = 1; $Attempt -le 3; $Attempt++) {
+            & git clone --depth 1 $Url $Target
+            if ($LASTEXITCODE -eq 0) { $Cloned = $true; break }
+            Remove-Item -LiteralPath $Target -Recurse -Force -ErrorAction SilentlyContinue
+            if ($Attempt -lt 3) {
+                Write-Warn2 "Clone of $repo failed (attempt $Attempt/3), retrying in 5s …"
+                Start-Sleep -Seconds 5
+            }
+        }
+        if (-not $Cloned) {
+            Write-Err "Failed to clone $repo after 3 attempts. Run manually: git clone --depth 1 $Url <目标目录>"
             exit 1
         }
         Write-Ok "$repo cloned"

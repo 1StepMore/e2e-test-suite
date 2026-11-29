@@ -57,6 +57,7 @@ if (-not $fn) { Write-Host '[ERR] Initialize-SubRepos not found in setup_dev.ps1
 . ([scriptblock]::Create($fn.Extent.Text))
 function Write-Info { param([string]$Message) Write-Host "[INFO]  $Message" }
 function Write-Ok   { param([string]$Message) Write-Host "[OK]    $Message" }
+function Write-Warn2 { param([string]$Message) Write-Host "[WARN]  $Message" }
 function Write-Err  { param([string]$Message) Write-Host "[ERR]   $Message" }
 $ProjectRoot = $Room
 $SubRepos = @('Omni_Pre_Processor', 'Omni_Localizer', 'Omni_Re_Formatter')
@@ -158,6 +159,7 @@ try {
     else { Test-Fail "expected 1 re-clone, saw $cloneCount" }
 
     # ── D. bad URL override -> actionable error, non-zero exit ──────────────
+    # (goes through the 3-attempt retry loop first, so ~10s of 5s-backoff sleeps)
     Write-Host ""
     Write-Host "--- D: clone failure is actionable ---"
     $roomD = New-Room -Name 'D'
