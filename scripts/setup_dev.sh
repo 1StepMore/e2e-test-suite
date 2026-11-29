@@ -43,6 +43,9 @@ clone_submodules_if_needed() {
         local target="$ws/$name"
         if [[ -d "$target/.git" ]]; then
             ok "$name already cloned"
+        elif [[ -d "$(dirname "$ws")/$name" ]]; then
+            # Sibling layout (four repos side by side) — use the checkout as-is.
+            ok "$name found in sibling layout ($(dirname "$ws")/$name)"
         else
             info "Cloning $name from $url"
             if ! git clone --depth 1 "$url" "$target"; then
@@ -57,16 +60,6 @@ clone_submodules_if_needed() {
 # ── Resolve project root ─────────────────────────────────────────────────────
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-
-# ── Detect workspace root (child vs sibling layout) ─────────────────────────
-if [ -d "$PROJECT_ROOT/Omni_Pre_Processor" ]; then
-    WORKSPACE_ROOT="$PROJECT_ROOT"
-elif [ -d "$(dirname "$PROJECT_ROOT")/Omni_Pre_Processor" ]; then
-    WORKSPACE_ROOT="$(dirname "$PROJECT_ROOT")"
-else
-    echo "[ERR] Cannot find Omni_Pre_Processor relative to PROJECT_ROOT=$PROJECT_ROOT"
-    exit 1
-fi
 
 # ── CLI flags ────────────────────────────────────────────────────────────────
 CHECK_ONLY=false
@@ -108,6 +101,19 @@ fi
 # ═══════════════════════════════════════════════════════════════════════════════
 info "Checking sub-repo clones …"
 clone_submodules_if_needed
+
+# ── Detect workspace root (child vs sibling layout) ─────────────────────────
+# Runs AFTER the clone step so a fresh suite checkout has its sub-repos first.
+if [ -d "$PROJECT_ROOT/Omni_Pre_Processor" ]; then
+    WORKSPACE_ROOT="$PROJECT_ROOT"
+elif [ -d "$(dirname "$PROJECT_ROOT")/Omni_Pre_Processor" ]; then
+    WORKSPACE_ROOT="$(dirname "$PROJECT_ROOT")"
+else
+    echo "[ERR] Cannot find Omni_Pre_Processor relative to PROJECT_ROOT=$PROJECT_ROOT"
+    echo "[ERR]   Sub-repos required. Clone manually: git clone --depth 1 <OMNI_OPP_URL>"
+    echo "[ERR]   or set OMNI_OPP_URL/OMNI_OL_URL/OMNI_ORF_URL."
+    exit 1
+fi
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Step 2 — Verify Python >= 3.13
@@ -179,7 +185,25 @@ if [ "$CHECK_ONLY" = false ]; then
         # empty venv and every python step dies with ModuleNotFoundError
         # (e2e-test-suite#439).
         UV_PROJECT_ENVIRONMENT="$VENV_DIR" uv sync
-        ok "uv sync complete — all 3 submodules + omni_metrics installed"
+        ok "uv sync complete — root package + omni_security installed"
+
+        # `uv sync` only installs the workspace ROOT's dependency closure: the
+        # three sub-repos are workspace members, not root dependencies, so it
+        # leaves them out (measured on a clean venv: 33 packages, `import opp`
+        # fails). Install them editable from $WORKSPACE_ROOT — child or sibling
+        # layout — constrained to uv.lock, exactly as CI does; an unconstrained
+        # `uv pip install -e` re-resolves and drifts past the lock (e2e#58).
+        info "Installing sub-repos (editable, locked to uv.lock) …"
+        LOCK_CONSTRAINTS="$(mktemp)"
+        uv export --locked --all-packages --no-hashes --format requirements-txt \
+            | grep -v '^-e ' > "$LOCK_CONSTRAINTS"
+        uv pip install --python "$VENV_DIR/bin/python" \
+            -e "$WORKSPACE_ROOT/Omni_Pre_Processor" \
+            -e "$WORKSPACE_ROOT/Omni_Localizer[mcp]" \
+            -e "$WORKSPACE_ROOT/Omni_Re_Formatter" \
+            -c "$LOCK_CONSTRAINTS"
+        rm -f "$LOCK_CONSTRAINTS"
+        ok "3 sub-repos installed (editable)"
         # Fail loud instead of letting ~N scenarios fail one by one later.
         if ! "$VENV_DIR/bin/python" -c "import mcp, opp, ol_mcp, orf" >/dev/null 2>&1; then
             err "uv sync finished but $VENV_DIR/bin/python cannot import mcp/opp/ol_mcp/orf."
