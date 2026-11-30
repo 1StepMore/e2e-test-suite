@@ -436,11 +436,19 @@ def _llm_config_summary() -> dict[str, Any]:
     key name.
     """
     if os.environ.get("OMNI_TEST_FAKE_LLM") == "1":
-        return {"mode": "fake", "channel_available": None, "channel_reason": None}
+        return {
+            "mode": "fake",
+            "base_url_source": None,
+            "model": None,
+            "provider_keys_present": [],
+            "channel_available": None,
+            "channel_reason": None,
+        }
     available, reason = llm_channel_available()
-    # #448 pinned this field: a complete generic triple is reported as
-    # "openai-compatible-endpoint" so downstream consumers can tell an
-    # explicitly pinned endpoint from a profile-resolved pool.
+    # #448 pinned `mode`/`base_url_source`/`model`/`provider_keys_present` as a
+    # consumer contract: a complete generic triple must still be reported as
+    # "openai-compatible-endpoint" so downstream code can tell an explicitly
+    # pinned endpoint from a profile-resolved pool.
     triple = all(
         os.environ.get(k) for k in ("LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY")
     )
@@ -452,6 +460,11 @@ def _llm_config_summary() -> dict[str, Any]:
         mode = "none"
     return {
         "mode": mode,
+        "base_url_source": "env:LLM_BASE_URL" if triple else None,
+        "model": os.environ["LLM_MODEL"] if triple else None,
+        # #473: vendor-key enumeration is gone by design; capability provenance
+        # lives in channel_available / channel_reason.
+        "provider_keys_present": [],
         "channel_available": available,
         "channel_reason": reason,
     }
