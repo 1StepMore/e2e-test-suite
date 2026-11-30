@@ -250,7 +250,9 @@ def classify_workflow_reasons(old_text: str, new_text: str) -> list[str]:
                 reasons.append(f"R5: job `{name}` `{key}:` changed")
 
         old_steps, new_steps = _steps(old_job), _steps(new_job)
-        for index, (old_step, new_step) in enumerate(zip(old_steps, new_steps)):
+        for index, (old_step, new_step) in enumerate(
+            zip(old_steps, new_steps, strict=False)
+        ):
             label = f"job `{name}` step {index + 1}"
             for key in ("continue-on-error", "if"):
                 if old_step.get(key) != new_step.get(key):
