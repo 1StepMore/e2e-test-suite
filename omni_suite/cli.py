@@ -93,8 +93,8 @@ def _validate_env(require_llm: bool = False) -> None:
     """
     available, reason = llm_channel_available()
     if available:
-        # T-05: agents parse stdout — the note belongs on stderr.
-        print(f"ℹ️  LLM channel usable: {reason}", file=sys.stderr)
+        # Silence when a channel exists: T-05 pins `--json --help` stderr to
+        # the plain `--help` stdout, so a gratuitous note breaks that parity.
         return
 
     msg = (
@@ -438,8 +438,20 @@ def _llm_config_summary() -> dict[str, Any]:
     if os.environ.get("OMNI_TEST_FAKE_LLM") == "1":
         return {"mode": "fake", "channel_available": None, "channel_reason": None}
     available, reason = llm_channel_available()
+    # #448 pinned this field: a complete generic triple is reported as
+    # "openai-compatible-endpoint" so downstream consumers can tell an
+    # explicitly pinned endpoint from a profile-resolved pool.
+    triple = all(
+        os.environ.get(k) for k in ("LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY")
+    )
+    if triple:
+        mode = "openai-compatible-endpoint"
+    elif available:
+        mode = "ol-config"
+    else:
+        mode = "none"
     return {
-        "mode": "ol-config" if available else "none",
+        "mode": mode,
         "channel_available": available,
         "channel_reason": reason,
     }
