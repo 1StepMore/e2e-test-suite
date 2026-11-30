@@ -458,7 +458,7 @@ def test_requires_env_any_accepted_as_list_of_str(tmp_path):
     _write(tmp_path, "or-env.yaml", """
     name: or-env
     description: "requires_env_any declares an OR group"
-    requires_env_any: [AMD_API_KEY, ZHIPU_API_KEY]
+    requires_env_any: [OR_GROUP_A, OR_GROUP_B]
     steps:
       - name: "one"
         kind: cli
@@ -468,7 +468,7 @@ def test_requires_env_any_accepted_as_list_of_str(tmp_path):
     """)
 
     s = load_scenarios(tmp_path)[0]
-    assert s["requires_env_any"] == ["AMD_API_KEY", "ZHIPU_API_KEY"]
+    assert s["requires_env_any"] == ["OR_GROUP_A", "OR_GROUP_B"]
 
 
 def test_requires_env_any_defaults_to_empty_list(tmp_path):

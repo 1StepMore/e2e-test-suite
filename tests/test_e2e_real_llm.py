@@ -38,10 +38,10 @@ instead of translation), making LQA a no-op.
 Test fixture: scenarios/_fixtures/haier_ch2_zh.docx (real, no synthetic).
 Per the user, this is the canonical test DOCX and is non-negotiable for all tiers.
 
-Prerequisites:
-- Omni_Localizer/.env contains the canonical provider keys (AMD_API_KEY,
-  ZHIPU_API_KEY)
-- Omni_Localizer/config/local.yaml contains 12 model entries (each role has 3)
+Prerequisites (e2e-test-suite#473 — capability, not a vendor list):
+- a usable LLM channel: the generic triple (LLM_BASE_URL + LLM_MODEL +
+  LLM_API_KEY), or a private profile in Omni_Localizer/config/local.yaml
+- each OL role resolves at least one usable model from that channel
 """
 
 import asyncio
@@ -103,7 +103,7 @@ class OppOutputs:
 
 @pytest.fixture
 def use_real_llm(monkeypatch):
-    """Load .env, verify API key, do NOT set OMNI_TEST_FAKE_LLM.
+    """Load .env, verify a usable channel, do NOT set OMNI_TEST_FAKE_LLM.
 
     Inverse of use_fake_llm. If no API key is available, skip the test.
 
@@ -128,15 +128,17 @@ def use_real_llm(monkeypatch):
     if local_yaml.exists():
         monkeypatch.setenv("OL_CONFIG_PATH", str(local_yaml))
 
-    if not any(
-        os.environ.get(k)
-        for k in ["AMD_API_KEY", "ZHIPU_API_KEY", "SPARK_API_KEY"]
-    ):
+    # e2e-test-suite#473: the shared capability gate decides, never a vendor
+    # key list. It reads the same config and environment the test will run with.
+    from omni_suite.llm_channel import llm_channel_available
+
+    available, reason = llm_channel_available()
+    if not available:
         pytest.skip(
-            "Tier 3 LQA test requires a real LLM API key. "
-            "Set SPARK_API_KEY, AMD_API_KEY or ZHIPU_API_KEY in "
-            "Omni_Localizer/.env, or in the test environment. Run `make e2e-help` "
-            "for setup instructions."
+            "Tier 3 LQA test requires a usable LLM channel. "
+            "Configure the generic triple (LLM_BASE_URL + LLM_MODEL + "
+            "LLM_API_KEY) or add your own profile to Omni_Localizer/config/"
+            "local.yaml. Detected: " + reason + ". Run `make e2e-help` for setup."
         )
 
 

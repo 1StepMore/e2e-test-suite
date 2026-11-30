@@ -221,38 +221,38 @@ jobs:
           if-no-files-found: ignore
 
   # -------------------------------------------------------------------------
-  # Job 2: Nightly LLM preflight (the only usable real-LLM key is owner-local).
-  # SPARK_API_KEY is deliberately NOT a GitHub secret: the owner keeps it on
-  # the local machine (owner 2026-11-11, OL#183). CI therefore reports an
-  # explicit `unconfigured` and SKIPS the real-LLM job below. It must never
-  # fall back to the free AMD/ZHIPU tiers: both are rate-limited into
-  # worthless signals, and AMD is already dead (401).
+  # Job 2: Nightly LLM preflight (e2e-test-suite#473). CI knows only the
+  # generic OpenAI-compatible triple — no vendor secret names. If any part
+  # of that triple is absent the output is `configured=false`, the real-LLM
+  # job below is SKIPPED, and nothing is ever faked green.
   # -------------------------------------------------------------------------
   nightly-llm-preflight:
-    name: Nightly LLM preflight (spark key)
+    name: Nightly LLM preflight (generic channel)
     runs-on: ubuntu-latest
     timeout-minutes: 2
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     outputs:
-      configured: ${{ steps.spark.outputs.configured }}
+      configured: ${{ steps.channel.outputs.configured }}
     steps:
-      - name: Check SPARK_API_KEY availability
-        id: spark
+      - name: Check generic LLM channel availability
+        id: channel
         env:
-          SPARK_API_KEY: ${{ secrets.SPARK_API_KEY }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || '' }}
+          LLM_MODEL:    ${{ secrets.LLM_MODEL || '' }}
+          LLM_API_KEY:  ${{ secrets.LLM_API_KEY || '' }}
         run: |
-          if [ -z "${SPARK_API_KEY}" ]; then
-            echo "unconfigured: spark key is local-only (owner 2026-11-11)"
-            echo "Real-LLM validation runs on the owner's local machine (02:00 timer); CI keeps only the hermetic suite."
+          if [ -z "${LLM_API_KEY}" ] || [ -z "${LLM_BASE_URL}" ] || [ -z "${LLM_MODEL}" ]; then
+            echo "unconfigured: no complete generic LLM channel is configured"
+            echo "Set the LLM_BASE_URL / LLM_MODEL / LLM_API_KEY secrets to enable the real-LLM nightly; CI keeps only the hermetic suite otherwise."
             echo "configured=false" >> "$GITHUB_OUTPUT"
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
 
   # -------------------------------------------------------------------------
-  # Job 3: Nightly LLM tests (slow, requires the owner-local spark key).
-  # Runs ONLY when nightly-llm-preflight found SPARK_API_KEY. A missing key is
-  # an explicit SKIP, never a pass and never an AMD/ZHIPU fallback.
+  # Job 3: Nightly LLM tests (slow, requires a configured generic channel).
+  # Runs ONLY when nightly-llm-preflight found the full triple. A missing
+  # channel is an explicit SKIP, never a pass and never a vendor fallback.
   # -------------------------------------------------------------------------
   nightly-llm:
     name: Nightly LLM (real)
@@ -322,15 +322,13 @@ jobs:
       - name: Ensure .venv/bin/python exists (uv creates python3, not python)
         run: cd .venv/bin && [ ! -e python ] && [ -e python3 ] && ln -s python3 python; cd -
 
-      - name: Configure LLM credentials
+      - name: Configure LLM channel
         run: |
-          # The spark key is the only real-LLM channel. AMD/ZHIPU are
-          # deliberately absent so a missing spark key can never fall back to
-          # a free tier (OL#183, owner 2026-11-11).
+          # e2e-test-suite#473: credentials are injected as the generic
+          # triple in the run step below — never written into a vendor-named
+          # .env file. The shipped default.yaml already carries a generic
+          # OpenAI-compatible profile, so copying it to local.yaml is enough.
           mkdir -p Omni_Localizer/config
-          cat > Omni_Localizer/.env <<EOF
-          SPARK_API_KEY=${{ secrets.SPARK_API_KEY }}
-          EOF
           cp Omni_Localizer/config/default.yaml Omni_Localizer/config/local.yaml
 
       - name: Run nightly real-LLM tests
@@ -343,6 +341,9 @@ jobs:
           OMNI_TEST_FAKE_PANDOC: ""
           OMNI_RUN_REAL_LLM: "1"
           OL_CONFIG_PATH: Omni_Localizer/config/local.yaml
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || '' }}
+          LLM_MODEL:    ${{ secrets.LLM_MODEL || '' }}
+          LLM_API_KEY:  ${{ secrets.LLM_API_KEY || '' }}
 
       - name: Upload nightly pytest log (full, untruncated)
         if: always()

@@ -22,14 +22,17 @@ Adopted defaults (draft ``.omo/drafts/validation-framework.md``, task 8):
   parameter when given (exactly what dispatch will run the steps with —
   ``build_cli_env`` semantics in dispatch.py), else ``os.environ``.  A var
   present but empty counts as missing (empty counts as missing).
-  The gate is two-layered: ``requires_env`` is **AND** (every var must
+  The gate has three layers: ``requires_env`` is **AND** (every var must
   resolve); ``requires_env_any``, when declared, is an **OR** group that
-  overrides the AND list the moment ONE of its vars resolves.  An OR group
-  with no resolving var fails **closed** — the scenario is ``unconfigured``
-  even when ``requires_env`` is empty, so a keyless user never reaches a
-  real LLM call.  An absent or empty ``requires_env_any`` is byte-identical
-  to the old AND-only gate.  (The suite declares no HTTP surface, so the
-  unused ``requires_http`` field was removed — T-21.)
+  overrides the AND list the moment ONE of its vars resolves (an absent or
+  empty group is byte-identical to the old AND-only gate); ``requires_llm:
+  true`` is a **capability** gate delegated to
+  ``omni_suite.llm_channel.llm_channel_available`` — OL's own config must
+  resolve >= 1 usable model for every role.  An OR group with no resolving
+  var, or an unusable LLM channel, fails **closed** — the scenario is
+  ``unconfigured``, its reason is attached to ``missing_env``, and no step
+  is dispatched.  (The suite declares no HTTP surface, so the unused
+  ``requires_http`` field was removed — T-21.)
 - **verdict derivation order** (guide §3.3 aggregate): env gate ->
   all primary steps green (``recovered`` if any step was recovered, else
   ``passed``) -> partial-pass policy (``min_passing`` OR ``pass_ratio``,
@@ -108,11 +111,13 @@ class ScenarioResult:
     status: str
     #: Human-readable one-line summary for the director report.
     summary: str
-    #: Missing env vars when ``unconfigured``; ``[]`` when the scenario was
-    #: configured (guide §4.2: reason attached, never silent, never
-    #: pass/fail).  Carries the unmet ``requires_env`` (AND) vars plus, when
-    #: a declared ``requires_env_any`` OR group is unsatisfied, its member
-    #: names — the report renders them as the missing prerequisites.
+    #: Missing prerequisites when ``unconfigured``; ``[]`` when the scenario
+    #: was configured (guide §4.2: reason attached, never silent, never
+    #: pass/fail).  Carries the unmet ``requires_env`` (AND) vars, the member
+    #: names of an unsatisfied ``requires_env_any`` OR group, and — when
+    #: ``requires_llm: true`` is unusable — the reason token returned by
+    #: ``llm_channel_available()``.  The report renders them as the missing
+    #: prerequisites.
     missing_env: list[str]
     #: Per-step trace records (phase 5): step_index / duration_seconds /
     #: arguments / trace_id / surface / real_call / expect / actual /
@@ -267,38 +272,51 @@ def _effective_env(env: dict[str, str] | None) -> Mapping[str, str]:
 
 
 def _missing_env(scenario: dict[str, Any], env: dict[str, str] | None) -> list[str]:
-    """Env prerequisites absent from the effective env, under the two-layer
-    gate.
+    """Unmet prerequisites of *scenario*, under the three-layer gate.
 
-    ``requires_env`` is **AND**: every listed var must resolve.  When
-    ``requires_env_any`` is declared it is an **OR** group that overrides
-    the AND list as soon as ONE of its vars resolves — the scenario is
-    configured even if some ``requires_env`` vars are missing (an "any of"
-    escape hatch for users holding a single provider key).
+    ``requires_env`` is **AND**: every listed var must resolve.  A declared
+    ``requires_env_any`` is an **OR** group; a var present but empty counts
+    as missing in either layer.  ``requires_llm: true`` delegates to the
+    shared capability gate in ``omni_suite.llm_channel``: OL's own config
+    must resolve at least one usable model for every role, without naming
+    any vendor key.
 
-    When the OR group is declared and NONE of its vars resolve, the result
-    is **fail-closed**: the list is non-empty even if ``requires_env`` is
-    empty or absent, so the scenario stays ``unconfigured`` and never
-    reaches dispatch.  The returned names are the unmet AND vars followed by
-    the OR group's members — plain variable names, so the report's
-    "missing env var(s)" line renders them without a sentinel.
+    Backward compatibility: a satisfied OR group overrides the AND list on
+    scenarios that do NOT declare ``requires_llm`` (PR-A behaviour, locked
+    by the env-gate regression scenario).  Once ``requires_llm`` is present
+    the layers are independent — an unmet AND var, an unsatisfied OR group,
+    or an unusable LLM channel each keeps the scenario ``unconfigured``.
 
-    A var present but empty counts as missing for both layers
-    (a prerequisite that exists but is unusable is
-    still a missing prerequisite).  An absent or empty
-    ``requires_env_any`` returns exactly the AND-only list (unchanged
-    behaviour).
+    Every failure is **fail-closed**: the returned list is non-empty, so the
+    scenario never reaches dispatch.  An unusable LLM channel contributes
+    the reason token from ``llm_channel_available()``, which the report
+    renders alongside any missing variable names.
     """
     effective = _effective_env(env)
     missing_and = [v for v in scenario.get("requires_env", []) if not effective.get(v)]
     or_group = scenario.get("requires_env_any", [])
-    if not or_group:
-        return missing_and
-    if any(effective.get(v) for v in or_group):
-        return []  # OR group satisfied: configured despite any missing AND vars
-    # Fail-closed: no OR member resolved.  Report the AND list (when unmet)
-    # plus every OR member so the operator sees which group was unmet.
-    return list(dict.fromkeys(missing_and + list(or_group)))
+    or_satisfied = not or_group or any(effective.get(v) for v in or_group)
+    requires_llm = bool(scenario.get("requires_llm"))
+
+    llm_reason: str | None = None
+    if requires_llm:
+        # Lazy import: the engine need not pay for the capability module's
+        # YAML import when no scenario declares the gate.
+        from omni_suite.llm_channel import llm_channel_available
+
+        available, reason = llm_channel_available(effective)
+        if not available:
+            llm_reason = reason
+
+    if or_group and or_satisfied and not requires_llm:
+        return []  # legacy OR-wins behaviour, untouched for old scenarios
+
+    missing: list[str] = list(missing_and)
+    if or_group and not or_satisfied:
+        missing.extend(v for v in or_group if v not in missing)
+    if llm_reason is not None:
+        missing.append(llm_reason)
+    return list(dict.fromkeys(missing))
 
 
 # ---------------------------------------------------------------------------

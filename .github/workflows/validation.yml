@@ -236,13 +236,14 @@ jobs:
       # workflow coupling. Anchoring states the dependency instead of implying it.
       OPP_CONFIG_PATH: ${{ github.workspace }}/Omni_Pre_Processor/config/default.yaml
       OL_CONFIG_PATH: ${{ github.workspace }}/Omni_Localizer/config/local.yaml
-      # Real LLM keys for the canonical OL model pool. The spark key is
-      # owner-local and deliberately NOT injected in CI (owner 2026-11-11,
-      # OL#183); CI never runs real-LLM scenarios through it. `|| ''` is
-      # HONEST: a missing secret leaves the keyed scenarios `unconfigured`
-      # (never a pass, never a silent skip, never FAKE_LLM — D4).
-      AMD_API_KEY: ${{ secrets.AMD_API_KEY || '' }}
-      ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY || '' }}
+      # Generic OpenAI-compatible LLM channel (e2e-test-suite#473): any
+      # provider, company gateway or local Ollama reachable via base_url +
+      # model + key. `|| ''` is HONEST — a missing secret leaves every
+      # requires_llm scenario `unconfigured` (never a pass, never a silent
+      # skip, never FAKE_LLM — D4). The suite never names a vendor here.
+      LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || '' }}
+      LLM_MODEL:    ${{ secrets.LLM_MODEL || '' }}
+      LLM_API_KEY:  ${{ secrets.LLM_API_KEY || '' }}
       # Liveness cap (#194): a cli/python step silent this long is classified
       # `stalled` instead of hanging until the 180-minute job cap. 180s was the
       # issue's unverified initial value; the 2026-10-21 nightly showed a
@@ -371,8 +372,14 @@ jobs:
       # (CJK density on still-Chinese source) that names none of the real cause.
       # Exit 1 = pool below the fallback floor; exit 2 stays an env/usage error
       # so a misconfigured runner is never read as "pool too small" (e2e#125).
-      - name: Preflight LLM pool retains a rate-limit fallback
-        run: .venv_ol/bin/python scripts/validation/check_llm_pool.py --min-per-role 2
+      - name: Preflight LLM pool has a usable model in every role
+        # e2e-test-suite#473: with only the generic triple injected, OL's
+        # pool resolves exactly one usable model per role (the shipped
+        # provider entries skip their unresolved refs). Floor 1 matches
+        # ModelPool's own requirement; floor 2 would make a healthy
+        # generic-channel nightly impossible. This is a floor, not a green
+        # light — a role with zero usable models still exits 1.
+        run: .venv_ol/bin/python scripts/validation/check_llm_pool.py --min-per-role 1
 
       - name: Run full validation library (all tiers, real keys)
         run: .venv_ol/bin/python scripts/validation/run_validation.py

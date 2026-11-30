@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from . import cli_json, run_manifest
+from .llm_channel import llm_channel_available
 
 _VERSION_FILE = Path(__file__).parent.parent / "VERSION"
 _COMPAT_FILE = Path(__file__).parent.parent / "COMPATIBILITY.md"
@@ -53,27 +54,10 @@ _STAGE_ERROR_CODES = {
 #: Inactive ⇒ every method is a no-op and the CLI behaves exactly as before.
 _JSON = cli_json.JsonOutput()
 
-# Canonical LLM provider keys OL uses for translation/judging/restoration —
-# the priorities in Omni_Localizer/config/default.yaml
-# (DeepSeek-V4.1-Flash, glm-4.7-flash).
-_LLM_API_KEYS = [
-    "AMD_API_KEY",
-    "ZHIPU_API_KEY",
-]
-
-# Generic OpenAI-compatible endpoint triple (e2e-test-suite#448) — the
-# alternative to a provider key: any OpenAI-compatible service (company
-# gateway, local Ollama, third-party compatible host) reachable with
-# base_url + key + model. All three must be set to count as configured:
-# OL's pool skips its generic entries while any one of them is unresolved
-# (router.partition_usable_models), so a partial triple is a
-# misconfiguration, not a fallback. Lowest pool priority: provider keys
-# still win when both are configured.
-_LLM_ENDPOINT_VARS = [
-    "LLM_BASE_URL",
-    "LLM_API_KEY",
-    "LLM_MODEL",
-]
+# LLM availability is a capability question, not a vendor-key question.
+# ``llm_channel_available()`` (omni_suite/llm_channel.py, #473) is the single
+# source of truth: it asks whether OL's own config resolves >= 1 usable model
+# for every role. No provider key list lives here any more.
 
 # Optional but commonly expected env vars
 _OPTIONAL_VARS = [
@@ -98,91 +82,28 @@ _OPTIONAL_VARS = [
 
 
 def _validate_env(require_llm: bool = False) -> None:
-    """Warn or error on missing environment variables.
+    """Warn or error when no usable LLM channel is configured.
 
-    Args:
-        require_llm: If True, exit with error when NO usable LLM
-                     configuration is found (used for 'pipeline' and real
-                     translation commands). One canonical provider key is
-                     enough — the remaining entries are fallbacks the router
-                     skips. A complete generic OpenAI-compatible endpoint
-                     triple (``LLM_BASE_URL`` + ``LLM_API_KEY`` +
-                     ``LLM_MODEL``) satisfies the gate too
-                     (e2e-test-suite#448).
+    The check is capability-based (#473): it asks whether OL's own config
+    resolves at least one usable model for every role — never whether a key
+    from a vendor list happens to be in the environment. An OpenAI-compatible
+    endpoint triple, a private profile in the user's own ``local.yaml``, or a
+    preconfigured shipped profile all satisfy it. ``require_llm=True`` still
+    exits non-zero when nothing is usable (fail-closed).
     """
-    # A var set to "" is absent: os.environ.get mirrors how OL resolves the
-    # model pool, so one configured provider satisfies the gate and the rest
-    # are optional fallbacks (AGENTS.md: "Only set env vars for providers you
-    # use.").
-    present_keys = [k for k in _LLM_API_KEYS if os.environ.get(k)]
-    missing_keys = [k for k in _LLM_API_KEYS if not os.environ.get(k)]
-
-    # Generic OpenAI-compatible endpoint triple (e2e-test-suite#448): an
-    # alternative to provider keys. All three must be set — OL's pool skips
-    # its generic entries while any one of them is unresolved, so a partial
-    # triple is a misconfiguration, not a fallback.
-    endpoint_missing = [v for v in _LLM_ENDPOINT_VARS if not os.environ.get(v)]
-    endpoint_ready = not endpoint_missing
-    endpoint_touched = any(os.environ.get(v) for v in _LLM_ENDPOINT_VARS)
-
-    if present_keys or endpoint_ready:
-        if endpoint_ready:
-            msg = (
-                "ℹ️  Using generic OpenAI-compatible endpoint "
-                "(LLM_BASE_URL/LLM_API_KEY/LLM_MODEL)."
-            )
-            if present_keys:
-                msg += (
-                    f" Provider key(s) {', '.join(present_keys)} also set — "
-                    "pool priority still prefers them; the endpoint entries "
-                    "are the lowest-priority fallback."
-                )
-            elif missing_keys:
-                msg += (
-                    f" {', '.join(missing_keys)} unset "
-                    "(fallbacks, will be skipped)."
-                )
-            # T-05: agents parse stdout — the note belongs on stderr.
-            print(msg, file=sys.stderr)
-        elif missing_keys:
-            # At least one provider is configured; the unset entries are
-            # fallbacks the router skips, not a misconfiguration. Names only —
-            # never echo resolved key values.
-            msg = (
-                f"ℹ️  Using {', '.join(present_keys)}; "
-                f"{', '.join(missing_keys)} unset (fallbacks, will be skipped)."
-            )
-            # T-05: agents parse stdout — the note belongs on stderr.
-            print(msg, file=sys.stderr)
-        return
-
-    if endpoint_touched:
-        # Partial triple: name exactly what is still missing (actionable),
-        # instead of a generic "no keys" complaint.
-        msg = (
-            "⚠️  Incomplete OpenAI-compatible endpoint configuration. "
-            f"Missing: {', '.join(endpoint_missing)}\n"
-            f"   Set all three of: {', '.join(_LLM_ENDPOINT_VARS)}\n"
-            "   See SETUP.md → 'Using any OpenAI-compatible endpoint'."
-        )
-        # T-05: agents parse stdout — the warning belongs on stderr.
-        print(msg, file=sys.stderr)
-        if require_llm:
-            _JSON.failure(
-                1,
-                "OMNI_MISSING_LLM_KEYS",
-                "Incomplete OpenAI-compatible endpoint configuration — "
-                f"missing: {', '.join(endpoint_missing)} (all of "
-                f"{', '.join(_LLM_ENDPOINT_VARS)} are required; see SETUP.md)",
-            )
+    available, reason = llm_channel_available()
+    if available:
+        # T-05: agents parse stdout — the note belongs on stderr.
+        print(f"ℹ️  LLM channel usable: {reason}", file=sys.stderr)
         return
 
     msg = (
-        "⚠️  No usable LLM configuration found. Either set a provider key:\n"
-        f"       {', '.join(_LLM_API_KEYS)}\n"
-        "   or point at any OpenAI-compatible endpoint with all three of:\n"
-        f"       {', '.join(_LLM_ENDPOINT_VARS)}\n"
-        "   Copy .env.example → .env and fill in your keys.\n"
+        "⚠️  No usable LLM channel. Configure an OpenAI-compatible endpoint "
+        "with all three of LLM_BASE_URL + LLM_MODEL + LLM_API_KEY, or add "
+        "your own provider profile to Omni_Localizer/config/local.yaml "
+        "(or point OL_CONFIG_PATH at a config whose every role resolves at "
+        "least one usable model).\n"
+        f"   Detected: {reason}\n"
         "   For testing, set OMNI_TEST_FAKE_LLM=1 to bypass LLM calls."
     )
     # T-05: agents parse stdout — the warning belongs on stderr.
@@ -191,15 +112,11 @@ def _validate_env(require_llm: bool = False) -> None:
         _JSON.failure(
             1,
             "OMNI_MISSING_LLM_KEYS",
-            "No usable LLM configuration found — set a provider key ("
-            + ", ".join(_LLM_API_KEYS)
-            + ") or a complete OpenAI-compatible endpoint triple ("
-            + ", ".join(_LLM_ENDPOINT_VARS) + ")",
+            "No usable LLM channel: " + reason + ". Configure the generic "
+            "triple (LLM_BASE_URL + LLM_MODEL + LLM_API_KEY) or add your own "
+            "profile in Omni_Localizer/config/local.yaml (or via "
+            "OL_CONFIG_PATH).",
         )
-
-    missing_optional = [k for k in _OPTIONAL_VARS if not os.environ.get(k)]
-    if missing_optional and not os.environ.get("OMNI_TEST_FAKE_LLM"):
-        pass  # silence optional warnings — .env.example documents them
 
 
 def _no_llm_needed(args: list[str]) -> bool:
@@ -512,31 +429,19 @@ def _run_pipeline(args: list[str]) -> dict[str, Any]:
 
 
 def _llm_config_summary() -> dict[str, Any]:
-    """LLM configuration provenance for pipeline run records (#448).
+    """LLM channel provenance for pipeline run records (#473).
 
-    Records WHICH configuration source a run used — the fake seam, a
-    provider key, or the generic OpenAI-compatible endpoint triple — and,
-    for the endpoint path, where its base_url came from and which model it
-    names. Variable NAMES only: no key values are ever recorded, and the
-    base_url value itself is omitted too (free-form URLs can embed
-    credentials in query strings).
+    Records whether a usable channel was found and why. The reason is a
+    stable token plus a config path — never a key value and never a vendor
+    key name.
     """
     if os.environ.get("OMNI_TEST_FAKE_LLM") == "1":
-        return {"mode": "fake", "provider_keys_present": []}
-    present_keys = [k for k in _LLM_API_KEYS if os.environ.get(k)]
-    endpoint_missing = [v for v in _LLM_ENDPOINT_VARS if not os.environ.get(v)]
-    if not endpoint_missing:
-        return {
-            "mode": "openai-compatible-endpoint",
-            "base_url_source": "env:LLM_BASE_URL",
-            "model": os.environ["LLM_MODEL"],
-            "provider_keys_present": present_keys,
-        }
+        return {"mode": "fake", "channel_available": None, "channel_reason": None}
+    available, reason = llm_channel_available()
     return {
-        "mode": "provider-keys" if present_keys else "none",
-        "base_url_source": None,
-        "model": None,
-        "provider_keys_present": present_keys,
+        "mode": "ol-config" if available else "none",
+        "channel_available": available,
+        "channel_reason": reason,
     }
 
 

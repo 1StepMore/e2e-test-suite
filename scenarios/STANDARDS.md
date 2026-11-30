@@ -66,15 +66,28 @@ STANDARDS.md#fallbacks-never-evidence`.
 `requires_env_any`, when declared, is an **OR** group — if at least one of
 its variables resolves the scenario is configured and runs, even when some
 `requires_env` variables are absent. An OR group with no resolving variable
-fails **closed**: the scenario is `unconfigured`, never `passed`, so a
-keyless user never reaches a real LLM call. A variable present but empty
-counts as missing, for both layers. The field is optional; when absent (or
-`[]`) gating is identical to an AND-only `requires_env`.
+fails **closed**: the scenario is `unconfigured`, never `passed`, and reaches
+no step. A variable present but empty counts as missing, for both layers.
+The field is optional; when absent (or `[]`) gating is identical to an
+AND-only `requires_env`.
+
+`requires_llm: true` is a **capability** gate (e2e-test-suite#473). It asks
+the shared `omni_suite.llm_channel.llm_channel_available()` whether OL's own
+configuration resolves at least one usable model for *every* role — it never
+names a provider key. A generic OpenAI-compatible endpoint (all three of
+`LLM_BASE_URL` + `LLM_MODEL` + `LLM_API_KEY`), a private profile in the
+user's own `local.yaml`, and any preconfigured profile count alike; a user
+with nothing available is `unconfigured`. Scenarios must not spell vendor
+key names into their YAML. When `requires_llm` is declared the three layers
+are independent: an unmet `requires_env`, an unsatisfied `requires_env_any`,
+or an unusable LLM channel each keeps the scenario `unconfigured`, with the
+reason attached to `missing_env`.
 
 **How to check:** a scenario declaring `requires_env_any: [A, B]` runs when
 either `A` or `B` is set; with neither set it reports `unconfigured` and
-executes no steps, even when `requires_env` is empty. Citable as
-`standard: STANDARDS.md#env-gate-semantics`.
+executes no steps, even when `requires_env` is empty. A `requires_llm: true`
+scenario runs only when OL's config resolves a usable model for every role.
+Citable as `standard: STANDARDS.md#env-gate-semantics`.
 
 ## AGENT-SURFACE
 
