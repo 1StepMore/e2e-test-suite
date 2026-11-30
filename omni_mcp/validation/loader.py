@@ -40,6 +40,8 @@ _SCENARIO_FIELDS = frozenset(
         "category",          # optional — grouping label (default "general")
         "requires_env",      # optional — list of env var names (AND gate)
         "requires_env_any",  # optional — OR group: any ONE env var suffices
+        "requires_llm",      # optional — capability gate: OL config must
+                             # resolve >= 1 usable model for every role
         "min_passing",       # optional — partial-pass: int count
         "pass_ratio",        # optional — partial-pass: float fraction
         "regression",        # optional — marks a regression scenario
@@ -325,8 +327,9 @@ def validate_scenario(scenario: dict[str, Any], path: str | Path) -> dict[str, A
 
     Returns the scenario with defaults applied — the same dict the executor
     consumes (category ``general``, ``requires_env`` ``[]``,
-    ``requires_env_any`` ``[]``, ``tier`` 1, ``cleanup_steps`` ``[]``,
-    per-step ``arguments``/``recovery_steps`` ``{}``/``[]``).
+    ``requires_env_any`` ``[]``, ``requires_llm`` ``False``, ``tier`` 1,
+    ``cleanup_steps`` ``[]``, per-step ``arguments``/``recovery_steps``
+    ``{}``/``[]``).
 
     Raises
     ------
@@ -385,6 +388,18 @@ def validate_scenario(scenario: dict[str, Any], path: str | Path) -> dict[str, A
                 f"'requires_env_any' must be a list of strings, got {requires_env_any!r}",
             )
     scenario.setdefault("requires_env_any", [])
+
+    # requires_llm (e2e-test-suite#473) is a capability declaration, not a
+    # vendor-key list: ``true`` means the engine must ask the shared
+    # ``omni_suite.llm_channel`` gate whether OL's config resolves a usable
+    # model for every role. Absent/false is byte-identical to the old gate.
+    requires_llm = scenario.get("requires_llm")
+    if requires_llm is not None and not isinstance(requires_llm, bool):
+        raise ScenarioError(
+            path,
+            f"'requires_llm' must be a boolean, got {requires_llm!r}",
+        )
+    scenario.setdefault("requires_llm", False)
 
     category = scenario.get("category")
     if category is not None and not isinstance(category, str):

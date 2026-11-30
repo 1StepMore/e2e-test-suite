@@ -39,13 +39,18 @@ jobs:
         run: |
           if [ ! -f test_artifacts/ol/alice_ch1_zhipu_real.md ]; then
             echo "ERROR: candidate test_artifacts/ol/alice_ch1_zhipu_real.md not found."
-            echo "Run 'make fidelity-nightly' locally (requires AMD_API_KEY) and commit the result."
+            echo "Run 'make fidelity-nightly' locally (requires a usable LLM channel) and commit the result."
             exit 1
           fi
       - name: Run fidelity gate
         run: python tests/fidelity/run_fidelity.py
 
   fidelity-nightly:
+    # EXCEPTION (e2e-test-suite#473): this job deliberately keeps a
+    # model-specific secret instead of the generic triple. The committed
+    # candidate and its historical scores were produced by that one model,
+    # so swapping the channel would silently change the baseline being
+    # compared. All other real-LLM workflows use the generic triple.
     # 2026-11-10 (suite#279): regeneration routes through Zhipu only. The CI
     # AMD_API_KEY returns 401 (suite#282, owner:master) and ol_pool treats
     # AuthenticationError as terminal (no intra-role failover to priority-2),
