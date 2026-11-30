@@ -130,11 +130,11 @@ def use_real_llm(monkeypatch):
 
     if not any(
         os.environ.get(k)
-        for k in ["AMD_API_KEY", "ZHIPU_API_KEY", "SPARK_API_KEY"]
+        for k in ["AMD_API_KEY", "ZHIPU_API_KEY"]
     ):
         pytest.skip(
             "Tier 3 LQA test requires a real LLM API key. "
-            "Set SPARK_API_KEY, AMD_API_KEY or ZHIPU_API_KEY in "
+            "Set AMD_API_KEY (Qwen3.8-27B) or ZHIPU_API_KEY in "
             "Omni_Localizer/.env, or in the test environment. Run `make e2e-help` "
             "for setup instructions."
         )

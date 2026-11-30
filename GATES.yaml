@@ -286,9 +286,9 @@ ci:
   supersedes: ''
   note: ''
 - id: nightly-llm-preflight
-  title: Nightly real-LLM preflight (owner-local spark key)
+  title: Nightly real-LLM preflight (AMD Qwen3.8-27B key)
   group: e2e-tests.yml
-  command: check secrets.SPARK_API_KEY; emit unconfigured + configured=false when absent
+  command: check secrets.AMD_API_KEY; emit unconfigured + configured=false when absent
   files_scope: schedule/dispatch
   evidence: execution
   windows: 'no'
