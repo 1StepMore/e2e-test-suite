@@ -151,9 +151,20 @@ def llm_channel_available(env: Mapping[str, str] | None = None) -> tuple[bool, s
     if not isinstance(pool, dict):
         return False, f"ol-config-load-failed ({config_path}): no llm_pool"
 
+    # Only roles the profile actually declares are gated. A profile that never
+    # lists a role (the CI fixture ``test_universal.yaml`` predates
+    # ``profiling``) must not be reported as starved: whether that role is
+    # optional is OL's decision, not the suite's. A profile that lists a role
+    # with zero usable entries is still a hard failure.
+    declared = [role for role in _ROLES if pool.get(role)]
+    if not declared:
+        return (
+            False,
+            f"no-usable-llm-model ({config_path}; no roles declared)",
+        )
     starved = [
         role
-        for role in _ROLES
+        for role in declared
         if not any(_entry_usable(entry, source) for entry in (pool.get(role) or []))
     ]
     if starved:

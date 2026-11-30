@@ -114,7 +114,16 @@ class TestVersionsSourceOfTruth:
 class TestWarningGoesToStderr:
     """Agents parse stdout; the missing-key warning must not pollute it."""
 
-    def test_help_warning_is_on_stderr_not_stdout(self):
-        result = _run("--help", env=_env_without_llm_keys())
-        assert "No usable LLM configuration found" in result.stderr, result.stderr
-        assert "No usable LLM configuration found" not in result.stdout, result.stdout
+    def test_help_warning_is_on_stderr_not_stdout(self, tmp_path):
+        # #473: the warning fires when no usable channel exists. Point
+        # OL_CONFIG_PATH at a profile that declares no roles at all, so the
+        # test stays hermetic even on a machine whose Omni_Localizer/.env
+        # carries real keys.
+        empty_cfg = tmp_path / "no-llm.yaml"
+        empty_cfg.write_text("llm_pool: {}\n", encoding="utf-8")
+        env = _env_without_llm_keys()
+        env["OL_CONFIG_PATH"] = str(empty_cfg)
+        result = _run("--help", env=env)
+        # #473: the message is capability-based and names no vendor.
+        assert "No usable LLM channel" in result.stderr, result.stderr
+        assert "No usable LLM channel" not in result.stdout, result.stdout
