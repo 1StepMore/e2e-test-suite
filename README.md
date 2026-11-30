@@ -68,6 +68,23 @@ pytest tests/ -q -m "not nightly"                             # suite tests, EXC
 
 ---
 
+## 平台支持
+
+**已验证：Windows 11 与 Linux（Ubuntu 24.04）。** 每次发布检查都在这两个平台上各跑一遍全生命周期（安装 → CLI → 真实产物 → 测试）。
+
+**macOS：未验证。** 我们没有 macOS 机器，也没有为 Apple 平台做过任何适配。它与 Linux 接近（POSIX、系统自带时区库、无 `chcp`），但下面这些差异**没测过**——请把任何 macOS 结果当作未验证：
+
+| 项 | macOS 与 Linux 的差异 |
+|:--|:--|
+| 用户态工具 | BSD `sed -i ''` / `awk` / `date -r`，与 GNU 不同 |
+| `timeout` | 默认没有，需 `brew install coreutils`（`gtimeout`） |
+| 文件系统 | APFS 默认**大小写不敏感**（Linux 敏感） |
+| 进程模型 | `multiprocessing` 默认 `spawn`（Linux 用 `fork`） |
+| Python | 多为 Homebrew 的 `/opt/homebrew/bin/python3`；系统 `/usr/bin/python3` 是桩 |
+| 加速器 | Apple Silicon 无 CUDA（torch 走 MPS，部分步骤只能 CPU） |
+
+在 macOS 上遇到问题请开 issue，附 `uname -a` + 命令 + 输出原文。
+
 ## 前置条件：Python 3.13
 
 所有组件（OPP/OL/ORF/Suite）均要求 **Python >= 3.13**。系统默认 Python 通常为 3.10–3.12，需先安装 3.13：
@@ -92,8 +109,12 @@ python3 --version   # 必须 >= 3.13
 ## 快速上手
 
 ```bash
-# 1. Sub-repos are independent — pull updates inside each directory
-#    cd Omni_Pre_Processor && git pull origin main
+# 1. 克隆三个子仓（OPP / OL / ORF）—— 套件仓本身不含它们，缺了装不了：
+#    git clone --depth 1 https://github.com/1StepMore/Omni_Pre_Processor.git
+#    git clone --depth 1 https://github.com/1StepMore/Omni_Localizer.git
+#    git clone --depth 1 https://github.com/1StepMore/Omni_Re_Formatter.git
+#    （子仓相互独立：已有目录时进入目录 git pull origin main 拉更新即可；
+#     setup_dev 脚本也会自动补齐缺失的子仓——.sh 与 .ps1 两侧同语义，#456/#462）
 
 # 2. 安装（root workspace，Phase C1）
 bash scripts/setup_dev.sh
@@ -118,7 +139,8 @@ omni-suite pipeline document.docx --keep-intermediate # 保留 /tmp/omni-suite-p
 > **Windows（原生 PowerShell，非 WSL）**：`.venv_ol/` 是 Linux venv（`bin/` 布局 + ELF
 > 解释器），在原生 Windows 上无法创建或激活。改用
 > `powershell -ExecutionPolicy Bypass -File scripts/setup_dev.ps1` —— 它在 `.venv_win/`
-> 建独立原生 venv、editable 安装根工程 + OPP/OL/ORF，并跑 C-3 契约冒烟门禁；
+> 建独立原生 venv、自动克隆缺失的子仓（同 `setup_dev.sh` 的 Step 1.5，#462）、
+> editable 安装根工程 + OPP/OL/ORF，并跑 C-3 契约冒烟门禁；
 > 加 `-CheckOnly` 只做校验不安装。详见 §工程规范 risk #5（`docs/project-health-report-2026-09-17.md`）。
 
 > **Git Bash（MINGW64）下的两点设计行为**（issue #177 §4 的「维持现状 + 文档注明」处置）：

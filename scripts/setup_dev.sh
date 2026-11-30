@@ -48,8 +48,22 @@ clone_submodules_if_needed() {
             ok "$name found in sibling layout ($(dirname "$ws")/$name)"
         else
             info "Cloning $name from $url"
-            if ! git clone --depth 1 "$url" "$target"; then
-                err "Failed to clone $name. Run manually: git clone --depth 1 $url $target"
+            # A single TLS hiccup must not kill the "one command" bootstrap
+            # (#467): retry twice, then keep the actionable failure message.
+            local attempt cloned=false
+            for attempt in 1 2 3; do
+                if git clone --depth 1 "$url" "$target"; then
+                    cloned=true
+                    break
+                fi
+                rm -rf "$target"
+                if [[ "$attempt" -lt 3 ]]; then
+                    warn "Clone of $name failed (attempt $attempt/3), retrying in 5s …"
+                    sleep 5
+                fi
+            done
+            if [[ "$cloned" != true ]]; then
+                err "Failed to clone $name after 3 attempts. Run manually: git clone --depth 1 $url $target"
                 exit 1
             fi
             ok "$name cloned"

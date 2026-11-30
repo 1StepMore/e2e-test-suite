@@ -11,6 +11,7 @@
 
     步骤：
       1. 校验 Python >= 3.13
+      1.5. 自动克隆缺失的子仓库（OPP / OL / ORF；URL 可用 OMNI_*_URL 覆盖）
       2. 创建 / 复用 .venv_win/
       3. editable 安装三个子仓库（OPP / OL / ORF）
       4. 校验子仓库版本与 COMPATIBILITY.md 一致
@@ -67,6 +68,69 @@ if ([int]$Parts[0] -lt 3 -or ([int]$Parts[0] -eq 3 -and [int]$Parts[1] -lt 13)) 
     exit 1
 }
 Write-Ok "Python $VersionRaw 已就绪"
+
+# ── 步骤 1.5 — 自动克隆缺失的子仓库 ──────────────────────────────────────────
+# 干净 clone 套件仓时三个子仓库（OPP/OL/ORF）并不在内 ⇒ 若不补齐，步骤 3 会对
+# 不存在的目录做 pip install -e 必死（#456 的 .ps1 残余——.sh 侧已由 PR #458
+# 修复，ps1 是另一条代码路径，此前既无 clone 也无前置检查，#462）。
+# 语义对齐 setup_dev.sh 的 clone_submodules_if_needed()：缺哪个补哪个、已克隆
+# （目录含 .git）则跳过；URL 可用环境变量覆盖（离线/镜像/本地 fixture 场景）：
+#   OMNI_OPP_URL / OMNI_OL_URL / OMNI_ORF_URL
+# 全程 -LiteralPath：仓库根路径可能含中文或空格。
+function Initialize-SubRepos {
+    $Urls = @{
+        'Omni_Pre_Processor' = 'https://github.com/1StepMore/Omni_Pre_Processor.git'
+        'Omni_Localizer'     = 'https://github.com/1StepMore/Omni_Localizer.git'
+        'Omni_Re_Formatter'  = 'https://github.com/1StepMore/Omni_Re_Formatter.git'
+    }
+    $OverrideVars = @{
+        'Omni_Pre_Processor' = 'OMNI_OPP_URL'
+        'Omni_Localizer'     = 'OMNI_OL_URL'
+        'Omni_Re_Formatter'  = 'OMNI_ORF_URL'
+    }
+    foreach ($repo in $SubRepos) {
+        $Target    = Join-Path $ProjectRoot $repo
+        $TargetGit = Join-Path $Target '.git'
+        if (Test-Path -LiteralPath $TargetGit) {
+            Write-Ok "$repo already cloned"
+            continue
+        }
+        $Url = $Urls[$repo]
+        $Override = [Environment]::GetEnvironmentVariable($OverrideVars[$repo])
+        if ($Override) { $Url = $Override }
+        if (Test-Path -LiteralPath $Target) {
+            Write-Err "目录存在但不是 git 克隆（缺 .git）: $Target"
+            Write-Err "  先删除该目录，或手动执行: git clone --depth 1 $Url <目标目录>"
+            exit 1
+        }
+        Write-Info "Cloning $repo from $Url"
+        # 一次 TLS 抖动不该让「一条命令自举」整体失败（#467）：有限重试 3 次、
+        # 间隔 5s，重试前清掉半成品目录；仍失败则保留可行动报错。
+        # 与 setup_dev.sh 的 clone_submodules_if_needed() 重试语义（#469）对齐。
+        $Cloned = $false
+        for ($Attempt = 1; $Attempt -le 3; $Attempt++) {
+            & git clone --depth 1 $Url $Target
+            if ($LASTEXITCODE -eq 0) { $Cloned = $true; break }
+            Remove-Item -LiteralPath $Target -Recurse -Force -ErrorAction SilentlyContinue
+            if ($Attempt -lt 3) {
+                Write-Warn2 "Clone of $repo failed (attempt $Attempt/3), retrying in 5s …"
+                Start-Sleep -Seconds 5
+            }
+        }
+        if (-not $Cloned) {
+            Write-Err "Failed to clone $repo after 3 attempts. Run manually: git clone --depth 1 $Url <目标目录>"
+            exit 1
+        }
+        Write-Ok "$repo cloned"
+    }
+}
+
+Write-Info "检查子仓库克隆 …"
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    Write-Err "未找到 git —— 自动克隆子仓库需要它。请安装 Git for Windows 并加入 PATH，或手动克隆三个子仓后重跑。"
+    exit 1
+}
+Initialize-SubRepos
 
 # ── 步骤 2 — 创建 / 复用 Windows venv ────────────────────────────────────────
 if (-not $CheckOnly) {
@@ -281,7 +345,9 @@ Write-Host '  opp --target-format=md document.docx            # 抽取'
 Write-Host '  ol translate-md document.md -s en -t zh -o out\ # 翻译'
 Write-Host '  orf apply-md out\document.md --target-format docx -o result.docx  # 回填'
 Write-Host ''
-Write-Info '运行测试（需要设置允许目录，否则 PathValidator 会拒绝临时目录）：'
+Write-Info '运行测试（测试期间不要设置 MCP_ALLOWED_DIRECTORIES：安全/隔离类用例断言它必须未设置，见 tests/test_mcp_state_isolation_guard.py:54）：'
+Write-Host '  .\\.venv_win\\Scripts\\python.exe -m pytest tests -q -m "not nightly"'
+Write-Host ''
+Write-Info '跑 MCP server / 手调 path 类工具时才需要允许目录：'
 Write-Host "  `$env:MCP_ALLOWED_DIRECTORIES=`"$env:TEMP;$ProjectRoot`""
-Write-Host '  .\.venv_win\Scripts\python.exe -m pytest tests -q -m "not nightly"'
 Write-Host '==========================================================================='
