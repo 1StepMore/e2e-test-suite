@@ -189,7 +189,7 @@ ci:
 - id: governance-path-gate
   title: Governance path approval gate (owner label substitute for code-owner review)
   group: governance-path-gate.yml
-  command: scripts/check_governance_paths.py against changed files; requires governance-approved label
+  command: scripts/check_governance_paths.py against changed files; semantic LOW-RISK auto-allowed with evidence, RED requires the governance-approved label
   files_scope: pull_request
   evidence: execution
   windows: 'no'
