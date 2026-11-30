@@ -26,7 +26,9 @@ jobs:
             --head-ref HEAD \
             --json | tee /tmp/verdict.json
       - name: Publish LOW-RISK evidence
-        if: success()
+        # Fork PRs get a read-only token, so posting the comment would fail and
+        # turn a LOW-RISK pass into a red check. The verdict stays in the log.
+        if: success() && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

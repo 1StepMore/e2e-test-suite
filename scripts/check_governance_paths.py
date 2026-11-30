@@ -23,9 +23,11 @@ RED rules (any hit → RED):
   R3  top-level or job-level ``permissions:`` changes (either direction)
   R4  a job's ``runs-on`` changes
   R5  fake-green shapes: ``continue-on-error``, ``if:``, ``needs:``, or a new
-      ``|| true`` / ``set +e`` / ``exit 0`` inside ``run:``
+      ``|| true`` / ``set +e`` / ``exit 0`` inside ``run:`` -- including on a
+      step or job that did not exist before (a *new* step is not invisible)
   R6  high-risk tokens newly added to ``run:`` bodies (curl, eval, git push,
-      gh api -X POST/PUT/PATCH/DELETE, docker run, sudo, ...)
+      gh api -X POST/PUT/PATCH/DELETE, docker run, sudo, ...), including the
+      bodies of newly added steps and jobs
   R7  a ``secrets.X`` name that did not exist before
   R8  self-reference: the gate script, CODEOWNERS, the gate's own workflow and
       its tests -- loosening the judge is never auto-approvable
@@ -74,8 +76,10 @@ SELF_PROTECTED = (
     ".github/CODEOWNERS",
     ".github/workflows/governance-path-gate.yml",
     "scripts/check_governance_paths.py",
+    "scripts/publish_governance_evidence.py",
     "tests/test_check_governance_paths.py",
     "tests/test_check_governance_paths_semantic.py",
+    "tests/test_publish_governance_evidence.py",
 )
 
 #: Tokens that, newly appearing inside a ``run:`` body, mean "this now reaches
@@ -178,7 +182,7 @@ def _raw_block(text: str, key: str) -> str:
     for line in text.splitlines():
         stripped = line.strip()
         if not capturing:
-            if re.match(rf"^{re.escape(key)}\s*:", line):
+            if re.match(rf"""^["']?{re.escape(key)}["']?\s*:""", line):
                 capturing = True
                 out.append(stripped)
             continue
@@ -199,6 +203,92 @@ def _steps(job: dict) -> list[dict]:
     if not isinstance(steps, list):
         return []
     return [step for step in steps if isinstance(step, dict)]
+
+
+def _step_label(step: dict) -> str:
+    return str(step.get("name") or step.get("uses") or "unnamed")
+
+
+def _signature(step: dict) -> str:
+    return json.dumps(step, sort_keys=True, default=str)
+
+
+def _pair_steps(
+    old_steps: list[dict], new_steps: list[dict]
+) -> tuple[list[tuple[dict, dict]], list[dict]]:
+    """Match old steps to new ones, returning ``(pairs, added_steps)``.
+
+    Index pairing breaks the moment a step is inserted or removed: every later
+    step would be compared against its neighbour and a *new* step would never be
+    inspected. Sequence-matching on the step bodies keeps unchanged steps
+    aligned; a changed step is re-matched by ``name``/``uses`` so its ``run:``
+    body is still diffed against the old one, and only genuinely new steps are
+    returned as ``added_steps``.
+    """
+    old_sigs = [_signature(step) for step in old_steps]
+    new_sigs = [_signature(step) for step in new_steps]
+    matcher = difflib.SequenceMatcher(a=old_sigs, b=new_sigs, autojunk=False)
+    pairs: list[tuple[dict, dict]] = []
+    matched_old: set[int] = set()
+    matched_new: set[int] = set()
+    for block in matcher.get_matching_blocks():
+        for offset in range(block.size):
+            old_index, new_index = block.a + offset, block.b + offset
+            pairs.append((old_steps[old_index], new_steps[new_index]))
+            matched_old.add(old_index)
+            matched_new.add(new_index)
+
+    added: list[dict] = []
+    for new_index, new_step in enumerate(new_steps):
+        if new_index in matched_new:
+            continue
+        key = _step_label(new_step)
+        match = next(
+            (
+                old_index
+                for old_index, old_step in enumerate(old_steps)
+                if old_index not in matched_old
+                and key != "unnamed"
+                and _step_label(old_step) == key
+            ),
+            None,
+        )
+        if match is None:
+            added.append(new_step)
+        else:
+            matched_old.add(match)
+            pairs.append((old_steps[match], new_step))
+    return pairs, added
+
+
+def _falsy(value: object) -> bool:
+    """True for YAML values that disable a step (``if: false`` and friends).
+
+    ``None`` means "no condition was written", which does not disable anything.
+    """
+    if value is None:
+        return False
+    if value is False or value == 0:
+        return True
+    return str(value).strip().lower() in {"", "false", "no", "off", "0", "null", "~"}
+
+
+def _truthy(value: object) -> bool:
+    return value is True or str(value).strip().lower() == "true"
+
+
+def _scan_run(body: str, label: str) -> list[str]:
+    """R5/R6 reasons for text that is new inside a ``run:`` body."""
+    reasons: list[str] = []
+    if not body:
+        return reasons
+    hit = _RISK_TOKEN_RE.search(body)
+    if hit:
+        reasons.append(f"R6: {label} `run:` adds `{hit.group(0)}`")
+    fake = _FAKE_GREEN_RE.search(body)
+    if fake:
+        reasons.append(f"R5: {label} `run:` adds `{fake.group(0).strip()}`")
+    return reasons
 
 
 def _added_lines(old: str, new: str) -> list[str]:
@@ -250,10 +340,9 @@ def classify_workflow_reasons(old_text: str, new_text: str) -> list[str]:
                 reasons.append(f"R5: job `{name}` `{key}:` changed")
 
         old_steps, new_steps = _steps(old_job), _steps(new_job)
-        for index, (old_step, new_step) in enumerate(
-            zip(old_steps, new_steps, strict=False)
-        ):
-            label = f"job `{name}` step {index + 1}"
+        pairs, added_steps = _pair_steps(old_steps, new_steps)
+        for old_step, new_step in pairs:
+            label = f"job `{name}` step `{_step_label(new_step)}`"
             for key in ("continue-on-error", "if"):
                 if old_step.get(key) != new_step.get(key):
                     reasons.append(f"R5: {label} `{key}:` changed")
@@ -262,12 +351,34 @@ def classify_workflow_reasons(old_text: str, new_text: str) -> list[str]:
             if old_run == new_run:
                 continue
             added = "\n".join(_added_lines(old_run, new_run))
-            hit = _RISK_TOKEN_RE.search(added)
-            if hit:
-                reasons.append(f"R6: {label} `run:` adds `{hit.group(0)}`")
-            fake = _FAKE_GREEN_RE.search(added)
-            if fake:
-                reasons.append(f"R5: {label} `run:` adds `{fake.group(0).strip()}`")
+            reasons.extend(_scan_run(added, label))
+
+        # A step that did not exist before is new surface: its body cannot be
+        # diffed, so it is inspected whole instead of being skipped.
+        for step in added_steps:
+            label = f"job `{name}` new step `{_step_label(step)}`"
+            if _falsy(step.get("if")):
+                reasons.append(f"R5: {label} `if:` disables the step")
+            if _truthy(step.get("continue-on-error")):
+                reasons.append(f"R5: {label} `continue-on-error:` is true")
+            reasons.extend(_scan_run(str(step.get("run") or ""), label))
+
+    # A newly added job is more checking, not less -- unless it is fake-green.
+    for name in sorted(set(new_jobs) - set(old_jobs)):
+        job = new_jobs[name]
+        if not isinstance(job, dict):
+            continue
+        if _falsy(job.get("if")):
+            reasons.append(f"R5: new job `{name}` `if:` disables it")
+        if _truthy(job.get("continue-on-error")):
+            reasons.append(f"R5: new job `{name}` `continue-on-error:` is true")
+        for step in _steps(job):
+            label = f"new job `{name}` step `{_step_label(step)}`"
+            if _falsy(step.get("if")):
+                reasons.append(f"R5: {label} `if:` disables the step")
+            if _truthy(step.get("continue-on-error")):
+                reasons.append(f"R5: {label} `continue-on-error:` is true")
+            reasons.extend(_scan_run(str(step.get("run") or ""), label))
 
     # R7 — the referenced secret surface grows. Swapping one already-known name
     # for another (e.g. a vendor key for a generic LLM_API_KEY) is inert: the
