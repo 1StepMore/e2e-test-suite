@@ -107,7 +107,7 @@ python3 scripts/agent/autonomy.py goal          # ACTIVE = 继续推进；ACHIEV
 | 角色路由 | `AGENTS.md` §Role routing | 先确定你是什么角色（Coder / Maintainer / Tester / User） |
 | 角色契约 | `.agents/roles/*.md` | Done 定义、交付格式、Stop & Escalate |
 | 门禁 | `make doctor` / `make test` / `lint` / `Structural` | 本地=CI 的同一套判据 |
-| 治理闸 | `scripts/check_governance_paths.py` | 改敏感路径必须带 `governance-approved` |
+| 治理闸 | `scripts/check_governance_paths.py` | 改敏感路径走语义分级：LOW-RISK（仅 env/注释/版本 pin 等）自动放行并在 PR 留证据；RED（改 `on:`/`permissions:`/假绿形态/门禁自身）必须带 `governance-approved` |
 | 文档真值 | `scripts/doc_inventory.py --check` | 改文档后必须重生成清单 |
 | DoD 读数 | `scripts/nightly_gap.py` | 矩阵差距 `gap_units`（0 = 达标） |
 | 队列工具 | `scripts/agent/autonomy.py` | 授权 / 取活 / 认领 / 自检 |
