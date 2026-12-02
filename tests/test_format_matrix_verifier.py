@@ -69,6 +69,19 @@ class TestInterpreterSelection:
             tmp_path / ".venv_ol" / "lib" / "python3.13" / "site-packages"
         ) in env["PYTHONPATH"]
 
+    def test_cell_env_cache_dir_is_set_when_given(self, tmp_path):
+        # #429: the run gets its own ORF cache, inside the run dir.
+        env = fmv._cell_env(tmp_path, cache_dir=tmp_path / "c")
+        assert env["OMNI_CACHE_DIR"] == str(tmp_path / "c")
+
+    def test_cell_env_cache_dir_left_alone_when_not_given(
+        self, monkeypatch, tmp_path,
+    ):
+        # #429: no cache_dir => inherit the parent's OMNI_CACHE_DIR untouched.
+        monkeypatch.delenv("OMNI_CACHE_DIR", raising=False)
+        env = fmv._cell_env(tmp_path)
+        assert "OMNI_CACHE_DIR" not in env
+
 
 class TestAvailability:
     def test_availability_is_dict_of_bools(self):

@@ -105,6 +105,7 @@ def _cell_env(
     suite_root: Path,
     real_llm: bool = False,
     real_pandoc: bool = False,
+    cache_dir: Path | None = None,
 ) -> dict[str, str]:
     """The environment every cell subprocess runs under.
 
@@ -123,6 +124,9 @@ def _cell_env(
     A cell run under either seam proves pipeline wiring only — never content
     quality. Pass ``real_llm`` / ``real_pandoc`` to turn them off and measure
     what the product actually produces (needs an LLM key / a real pandoc).
+
+    ``cache_dir`` isolates the per-run ORF cache so fake-seam artifacts never
+    pollute the production cache (#429).
     """
     env = os.environ.copy()
     if not real_llm:
@@ -140,6 +144,8 @@ def _cell_env(
         str(suite_root / "Omni_Re_Formatter" / "src"),
         str(_venv_site_packages(suite_root)),
     ]))
+    if cache_dir is not None:
+        env["OMNI_CACHE_DIR"] = str(cache_dir)
     return env
 
 
@@ -575,7 +581,8 @@ def _run_one_cell(
     if not _resolve_fixture(inp, src, corpus_mode, suite_root):
         return CellResult(inp, outp, path, "skip", 0.0, skip_reason=f"no fixture for {inp}")
 
-    env = _cell_env(suite_root, real_llm=real_llm, real_pandoc=real_pandoc)
+    env = _cell_env(suite_root, real_llm=real_llm, real_pandoc=real_pandoc,
+                    cache_dir=tmp_root / "_cache")
     py = _select_interpreter(suite_root)
 
     if path == "md":
