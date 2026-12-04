@@ -1,8 +1,9 @@
 """omni-mcp MCP server with translate_file, ping, and the two validation
 tools (list_validation_scenarios, run_validation_scenario).
 
-Uses ``mcp.server.Server`` + ``mcp.server.stdio.stdio_server`` (standard
-mcp library, v1.27.2) — consistent with OPP, OL, and ORF MCP servers.
+Uses ``mcp.server.Server`` (mcp 2.x callback API: ``on_list_tools`` /
+``on_call_tool``) + ``mcp.server.stdio.stdio_server`` — consistent with
+OPP, OL, and ORF MCP servers.
 
 The validation tools dispatch to the REAL validation engine: the scenario
 library comes from ``omni_mcp/validation/loader.py`` (phase 1 load) and
@@ -27,14 +28,13 @@ import asyncio
 import contextlib
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 import anyio
 import mcp.types as types
 from mcp.server import Server
-from mcp.server.lowlevel.server import request_ctx
 from mcp.server.stdio import stdio_server
 
 from omni_mcp import __version__
@@ -66,14 +66,6 @@ def _success_response(content: dict[str, Any]) -> dict[str, Any]:
     return {"success": True, "content": content}
 
 
-def _current_request_context() -> Any | None:
-    """Return the active MCP ``RequestContext`` or None outside a request."""
-    try:
-        return request_ctx.get()
-    except LookupError:
-        return None
-
-
 def _progress_reporter(
     loop: asyncio.AbstractEventLoop,
     ctx: Any | None,
@@ -84,10 +76,15 @@ def _progress_reporter(
     ``notifications/progress`` message back onto *loop* and records the
     future for the caller to flush.  Returns ``(None, [])`` when there is no
     active request or the client did not opt in with a ``progressToken``.
+
+    ``ctx`` is the ``ServerRequestContext`` the mcp 2.x callback receives
+    (the 1.x ``request_ctx`` ContextVar no longer exists).  ``ctx.meta`` is a
+    snake_case TypedDict in 2.x, so the client opt-in is read as
+    ``meta["progress_token"]`` (1.x exposed ``meta.progressToken``).
     """
-    meta = getattr(ctx, "meta", None)
-    token = getattr(meta, "progressToken", None) if meta is not None else None
-    session = getattr(ctx, "session", None)
+    meta = getattr(ctx, "meta", None) if ctx is not None else None
+    token = meta.get("progress_token") if isinstance(meta, Mapping) else None
+    session = getattr(ctx, "session", None) if ctx is not None else None
     if token is None or session is None:
         return None, []
 
@@ -119,11 +116,19 @@ async def translate_file(
     output_format: str,
     pipeline: str | None = None,
     shared_secret: str | None = None,
+    *,
+    ctx: Any | None = None,
 ) -> dict[str, Any]:
     """Orchestrate OPP→OL→ORF in one call.
 
     This is the in-process async wrapper around the synchronous
     orchestrator.  Tests can import and call it directly.
+
+    ``ctx`` is the mcp 2.x ``ServerRequestContext`` the tool callback was
+    handed; it carries the live session + request ``_meta`` needed for
+    progress notifications.  Direct callers (tests, in-process adapters)
+    omit it, which means "no progress notifications" — the same behaviour
+    the 1.x ``request_ctx`` lookup produced outside a request.
 
     The orchestrator (three real CLI subprocesses) is offloaded to a worker
     thread via ``asyncio.to_thread`` so the server event loop stays
@@ -141,7 +146,7 @@ async def translate_file(
         return _error_response("OMNI_INVALID_INPUT", "file_path is required")
 
     loop = asyncio.get_running_loop()
-    report_progress, pending = _progress_reporter(loop, _current_request_context())
+    report_progress, pending = _progress_reporter(loop, ctx)
     result = await asyncio.to_thread(
         _translate_file,
         file_path=file_path,
@@ -459,29 +464,47 @@ _TOOL_DISPATCH: dict[str, Any] = {
     "run_validation_scenario": run_validation_scenario,
 }
 
-# ── MCP Server instance ──────────────────────────────────────────────
-
-server: Server = Server("omni-mcp")
+# ── MCP Server instance (mcp 2.x callback API) ───────────────────────
 
 
-@server.list_tools()
-async def _list_tools() -> list[types.Tool]:
-    """Advertise tools to the MCP client."""
-    return [types.Tool(**schema) for schema in _TOOL_SCHEMAS]
+class _Tool(types.Tool):
+    """``mcp.types.Tool`` with the 1.x camelCase attribute name.
+
+    mcp 2.x renamed the model fields to snake_case (``input_schema``) while
+    keeping the wire alias (``inputSchema``).  Tests and external callers
+    read ``tool.inputSchema`` directly, so expose it as a read-only
+    property.  The serialised wire shape is unchanged.
+    """
+
+    @property
+    def inputSchema(self) -> dict[str, Any]:  # noqa: N802 (MCP wire name)
+        return self.input_schema
 
 
-@server.call_tool()
-async def _call_tool(
-    name: str, arguments: dict[str, Any],
-) -> list[types.ContentBlock]:
-    """Dispatch a tool call to the matching function.
+async def _list_tools(_ctx: Any, _params: Any) -> types.ListToolsResult:
+    """Advertise tools to the MCP client (mcp 2.x ``on_list_tools``)."""
+    return types.ListToolsResult(tools=[_Tool(**schema) for schema in _TOOL_SCHEMAS])
 
-    Returns a single ``TextContent`` block with the JSON-serialized result.
+
+async def _dispatch(
+    name: str,
+    arguments: dict[str, Any] | None,
+    ctx: Any | None = None,
+) -> types.CallToolResult:
+    """Dispatch a tool call and wrap the JSON payload in a ``CallToolResult``.
+
+    ``ctx`` is the mcp 2.x ``ServerRequestContext``; only ``translate_file``
+    consumes it (progress notifications), so it is passed only there.  A
+    ``ctx`` of ``None`` (direct/in-process callers) simply disables progress.
+
     Any uncaught exception is logged and returned as a safe error payload.
+    Unknown tools keep the ``OMNI_UNKNOWN_TOOL`` payload — neither sets
+    ``isError`` (the 1.x handler returned the same content blocks, which the
+    library surfaced with ``isError=False``).
     """
     fn = _TOOL_DISPATCH.get(name)
     if fn is None:
-        return [
+        return types.CallToolResult(content=[
             types.TextContent(
                 type="text",
                 text=json.dumps(
@@ -489,13 +512,16 @@ async def _call_tool(
                     ensure_ascii=False,
                 ),
             )
-        ]
+        ])
 
     try:
-        result = await fn(**(arguments or {}))
+        if name == "translate_file":
+            result = await fn(**(arguments or {}), ctx=ctx)
+        else:
+            result = await fn(**(arguments or {}))
     except Exception:
         logger.exception("Unhandled error in tool %s", name)
-        return [
+        return types.CallToolResult(content=[
             types.TextContent(
                 type="text",
                 text=json.dumps(
@@ -506,12 +532,40 @@ async def _call_tool(
                     ensure_ascii=False,
                 ),
             )
-        ]
+        ])
 
     if not isinstance(result, dict):
         result = _success_response({"data": result})
 
-    return [types.TextContent(type="text", text=json.dumps(result, ensure_ascii=False))]
+    return types.CallToolResult(content=[
+        types.TextContent(type="text", text=json.dumps(result, ensure_ascii=False))
+    ])
+
+
+async def _call_tool(
+    name: str, arguments: dict[str, Any],
+) -> list[types.ContentBlock]:
+    """In-process entry point: dispatch a tool call, return its content blocks.
+
+    Kept as a thin wrapper over ``_dispatch`` so tests and in-process
+    adapters keep the 1.x ``_call_tool(name, arguments)`` shape.  The MCP
+    transport goes through ``_on_call_tool`` instead.
+    """
+    return (await _dispatch(name, arguments)).content
+
+
+async def _on_call_tool(
+    ctx: Any, params: types.CallToolRequestParams,
+) -> types.CallToolResult:
+    """mcp 2.x ``on_call_tool`` callback: carry ``ctx`` into the dispatch."""
+    return await _dispatch(params.name, params.arguments or {}, ctx)
+
+
+server: Server = Server(
+    "omni-mcp",
+    on_list_tools=_list_tools,
+    on_call_tool=_on_call_tool,
+)
 
 
 # ── Entry point ───────────────────────────────────────────────────────
