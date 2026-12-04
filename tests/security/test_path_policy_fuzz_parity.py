@@ -34,6 +34,7 @@ case，同一 case 同时喂给五个实现，逐 case 与**文档化策略模�
 
 from __future__ import annotations
 
+import errno
 import os
 import sys
 from pathlib import Path
@@ -118,8 +119,14 @@ def fuzz_root(tmp_path_factory):
     """构造整棵 case 树；返回 (root, symlink_unsupported, creation_failed)。
 
     symlink 在 Windows 无特权环境下创建失败 → case 级显式 ``pytest.skip``
-    （平台差异类，不许静默）。``creation_failed`` 记录 Windows 尾点别名等
-    创建期平台语义，供模型归因。
+    （平台差异类，不许静默）。``creation_failed`` 只记录真正的创建期平台
+    失败（如 Windows 尾点别名），供模型归因。
+
+    ``IsADirectoryError``（errno 21 = EISDIR）**不是**平台失败：生成器
+    ``_gen_long_empty_ext`` 的 ``kind == "empty"`` 分支故意产出 ``rel ==
+    "allowed"``、``exists=True`` 的 case，其语义就是「被测路径 = allowlist
+    目录本身」，而该目录由本函数开头 ``mkdir`` 建成 —— 写文件失败恰恰说明
+    盘面前提已满足，因此既不计入 ``creation_failed``，也不触发 skip。
     """
     root = tmp_path_factory.mktemp("path_fuzz")
     (root / "allowed").mkdir()
@@ -150,10 +157,17 @@ def fuzz_root(tmp_path_factory):
         if case.domain == "allowlist_str" or not case.rel or not case.exists:
             continue
         target = root / case.rel
+        if target.is_dir():
+            # case 语义即「被测路径 = allowlist 目录本身」（见 docstring）；
+            # 目录已在盘上 = 该 case 的 exists=True 前提已满足，不是创建失败。
+            continue
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text("x", encoding="utf-8")
-        except OSError:
+        except OSError as exc:
+            if exc.errno == errno.EISDIR:
+                # POSIX：对目录 write_text 抛 EISDIR —— 同上，夹具自身语义。
+                continue
             creation_failed.add(case.case_id)  # 如 Windows 尾点别名
     return root, unsupported, creation_failed
 
@@ -230,6 +244,8 @@ def _expected(impl: str, case: FuzzCase, exists: bool) -> bool:
       此前 CI（run 42709435378）的「opp_core 应然=False 实然=True」是 fixture
       把 broken 目标误落盘所致（见 fuzz_root 内注记），修复 fixture 后本域
       直接按上表断言，无 xfail 钉子。
+    - 目录路径（``case.rel == "allowed"``，即 allowlist 目录本身）：OPP 共享
+      核心/OPP MCP 壳/OL 拒绝，ORF 与 orchestrator 放行 —— 见下方分支注记。
     """
     if case.domain == "symlink":
         mode = _symlink_mode(case)
@@ -242,6 +258,19 @@ def _expected(impl: str, case: FuzzCase, exists: bool) -> bool:
         return impl == "omni_mcp"
     if _structurally_rejected(case):
         return False
+    if case.domain == "long_empty_ext" and case.rel == "allowed":
+        # 被测路径就是 allowlist 目录本身（生成器 _gen_long_empty_ext 的
+        # kind=="empty" 分支）。这不是漂移，是仓库已文档化并锁死的既有趣味：
+        # OPP 共享核心（"Path must be a file, not a directory"）、OPP MCP 壳、
+        # OL（"Extension '' not in allowed set"）拒绝目录；ORF 与 orchestrator
+        # 放行。权威来源：
+        #   - tests/security/test_path_policy_characterization.py::
+        #       test_directory_path_rejected_by_opp_ol_accepted_by_orf_orchestrator
+        #     （"目录路径：OPP/OL 拒绝，ORF/orchestrator 放行（当前有意差异）"）
+        #   - Omni_Re_Formatter/src/orf/mcp/security.py:218-222
+        #     （ORF 显式对目录跳过扩展名检查并返回 success）
+        # 按既有行为编码应然值，不是放宽断言、也不引入 xfail。
+        return impl in ("orf", "omni_mcp")
     if impl == "omni_mcp":
         return True
     if impl == "opp_core":
@@ -263,7 +292,7 @@ class TestFuzzParity:
         if case.case_id in unsupported:
             pytest.skip("symlink creation unsupported on this platform (no privilege/dev mode)")
         if case.case_id in creation_failed:
-            pytest.skip("path creation rejected by the platform (Win32 trailing-dot alias)")
+            pytest.skip("path creation rejected by the platform (e.g. Win32 trailing-dot alias)")
 
         verdicts = {impl: _run_case(impl, case, root, monkeypatch) for impl in IMPLEMENTATIONS}
 
