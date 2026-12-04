@@ -207,8 +207,13 @@ if (-not $CheckOnly) {
     # （mcp / anyio，见 pyproject.toml 的 mcp extra 与 dependencies）不在三个子仓库的
     # 依赖里，而步骤 7 的 C-3 冒烟测试会在进程内 import opp.mcp.server → 缺 mcp 就红。
     # setup_dev.sh 走 `uv sync` 时会一并装上根 workspace，此处对齐同一语义。
-    $InstallArgs += @('-e', $ProjectRoot)
-    foreach ($repo in $SubRepos) { $InstallArgs += @('-e', (Join-Path $ProjectRoot $repo)) }
+    $InstallArgs += @('-e', "${ProjectRoot}[dev]")
+    foreach ($repo in $SubRepos) {
+        # OL 的 MCP 入口（ol-mcp console script）需要 [mcp] extra；与 setup_dev.sh
+        # 的 `-e "$WORKSPACE_ROOT/Omni_Localizer[mcp]"` 对齐（#471）。
+        $spec = if ($repo -eq 'Omni_Localizer') { (Join-Path $ProjectRoot $repo) + '[mcp]' } else { Join-Path $ProjectRoot $repo }
+        $InstallArgs += @('-e', $spec)
+    }
     & $VenvPy -m pip install @InstallArgs
     if ($LASTEXITCODE -ne 0) { Write-Err "editable 安装失败"; exit 1 }
     Write-Ok "OMNI-SUITE / OPP / OL / ORF 安装完成"

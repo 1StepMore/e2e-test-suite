@@ -198,7 +198,7 @@ if [ "$CHECK_ONLY" = false ]; then
         # `python3` is not the pinned interpreter the suite runs steps in an
         # empty venv and every python step dies with ModuleNotFoundError
         # (e2e-test-suite#439).
-        UV_PROJECT_ENVIRONMENT="$VENV_DIR" uv sync
+        UV_PROJECT_ENVIRONMENT="$VENV_DIR" uv sync --extra dev
         ok "uv sync complete — root package + omni_security installed"
 
         # `uv sync` only installs the workspace ROOT's dependency closure: the
