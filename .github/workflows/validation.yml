@@ -244,6 +244,16 @@ jobs:
       LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || '' }}
       LLM_MODEL:    ${{ secrets.LLM_MODEL || '' }}
       LLM_API_KEY:  ${{ secrets.LLM_API_KEY || '' }}
+      # Provider keys (#445): a provider key ALONE is a complete channel per
+      # AGENTS.md ("a provider key (AMD_API_KEY or ZHIPU_API_KEY) OR the generic
+      # triple"), and both repo secrets already exist. They were never injected
+      # here, so the pool resolved 0 usable models per role and the preflight
+      # failed every night with `translation 0 / judging 0 / restoration 0 /
+      # profiling 0` — a credential-wiring gap, not a product defect. `|| ''`
+      # keeps the honest-missing semantics: an absent secret still leaves
+      # requires_llm scenarios `unconfigured`, never fake-green.
+      AMD_API_KEY:   ${{ secrets.AMD_API_KEY || '' }}
+      ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY || '' }}
       # Liveness cap (#194): a cli/python step silent this long is classified
       # `stalled` instead of hanging until the 180-minute job cap. 180s was the
       # issue's unverified initial value; the 2026-10-21 nightly showed a
