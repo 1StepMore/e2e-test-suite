@@ -10,6 +10,9 @@ Contract locked here:
   * when the client opted into progress (``_meta.progressToken``), the server
     forwards those events to the live MCP session as
     ``notifications/progress`` messages with a stable token + total.
+  * the mcp 2.x callback API hands the request context to the tool callback
+    (the 1.x ``request_ctx`` ContextVar is gone), so ``translate_file`` takes
+    it as ``ctx=``.
   * cancelling an in-flight call still leaves the server responsive (the
     worker thread is not force-killed — documented limitation).
 
@@ -22,11 +25,10 @@ from __future__ import annotations
 import asyncio
 import threading
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from mcp.server.lowlevel.server import request_ctx
+from mcp.server.context import ServerRequestContext
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -59,23 +61,24 @@ class _RecordingSession:
 
 @pytest.fixture
 def fake_mcp_request():
-    """Install a fake MCP ``RequestContext`` carrying a progress token.
+    """Build the request context the mcp 2.x callback would hand the tool.
 
-    Mirrors the low-level server: it sets the ``request_ctx`` contextvar
-    before dispatching a tool call.  The client opted into progress by
-    sending ``_meta.progressToken``.
+    The low-level server constructs a ``ServerRequestContext`` per inbound
+    message and passes it to ``on_call_tool``; the tool forwards it as
+    ``translate_file(ctx=...)``.  The client opted into progress by sending
+    ``_meta.progressToken`` — 2.x models that ``_meta`` as a snake_case
+    TypedDict, hence ``{"progress_token": ...}``.
     """
     session = _RecordingSession()
-    ctx = SimpleNamespace(
-        request_id=1,
-        meta=SimpleNamespace(progressToken="tok-r03"),
+    ctx = ServerRequestContext(
         session=session,
+        lifespan_context={},
+        protocol_version="2025-06-18",
+        method="tools/call",
+        request_id=1,
+        meta={"progress_token": "tok-r03"},
     )
-    token = request_ctx.set(ctx)
-    try:
-        yield session
-    finally:
-        request_ctx.reset(token)
+    yield ctx, session
 
 
 def _docx(tmp_path, name="sample.docx") -> Path:
@@ -120,6 +123,7 @@ async def test_translate_file_emits_progress_notifications(
     """At least one MCP progress notification is sent for a translate_file call."""
     from omni_mcp.server import translate_file
 
+    ctx, session = fake_mcp_request
     monkeypatch.setenv("MCP_ALLOWED_DIRECTORIES", str(tmp_path))
     src = _docx(tmp_path)
 
@@ -129,10 +133,11 @@ async def test_translate_file_emits_progress_notifications(
             source_lang="en",
             target_lang="zh",
             output_format="docx",
+            ctx=ctx,
         )
 
     assert result["success"] is True, result
-    notes = fake_mcp_request.notifications
+    notes = session.notifications
     assert len(notes) >= 1, "expected at least one MCP progress notification"
     assert notes[0]["progress_token"] == "tok-r03"
     assert notes[0]["total"] == 3

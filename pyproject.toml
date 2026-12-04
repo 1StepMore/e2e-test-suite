@@ -5,7 +5,7 @@ description = "Omni Localization Suite — OPP + OL + ORF meta-package"
 requires-python = ">=3.13"
 dependencies = [
     "prometheus_client>=0.20.0",
-    "mcp>=1.0.0,<2.0.0",
+    "mcp>=2.0.0,<3.0.0",
     "anyio>=4.5.0,<5.0.0",
     # Declared root dep (not only a sub-repo extra) because
     # omni_mcp/validation/{cli,loader}.py import yaml at module level and
@@ -17,6 +17,14 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "structlog>=24.1.0",
+    # tests/test_mcp_smoke.py + tests/validation/test_transport_parity.py drive
+    # the shipped servers through fastmcp's in-process Client over stdio. This
+    # used to resolve *transitively* from OPP's `mcp` extra (`fastmcp>=1.0.0`);
+    # the mcp 2.x migration dropped that unused dependency from OPP, so the
+    # suite must declare its own test client explicitly (fastmcp 4.x is the
+    # release line that pairs with mcp 2.x — `fastmcp` 3.x raises ImportError on
+    # `from fastmcp import Client` without the `[client]` extra).
+    "fastmcp[client]>=4.2.6,<5.0.0",
     # Probed by scripts/format_matrix_verifier.py (AVAILABILITY["nbformat"]) to
     # gate the ipynb input row of the 390-cell matrix. Looks redundant — nbformat
     # is in OPP's `notebook` extra and validation.yml installs it — but that is

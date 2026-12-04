@@ -162,13 +162,16 @@ async def _fetch_schemas(module: str) -> list[dict]:
             result = await session.list_tools()
             tools = []
             for tool in result.tools:
+                # mcp 2.x renamed the client-side model field to snake_case
+                # (`input_schema`); the wire key is still `inputSchema`. This
+                # test compares the *wire* payload against the frozen fixture,
+                # so read the field and keep emitting the camelCase key.
+                schema = tool.input_schema
                 tools.append({
                     "name": tool.name,
                     "description": tool.description,
                     "inputSchema": (
-                        dict(tool.inputSchema)
-                        if isinstance(tool.inputSchema, dict)
-                        else tool.inputSchema
+                        dict(schema) if isinstance(schema, dict) else schema
                     ),
                 })
             tools.sort(key=lambda x: x["name"])

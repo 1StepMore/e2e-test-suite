@@ -8,7 +8,7 @@ correctly in this environment.
 Background:
   fastmcp 3.4.2 has a known stdio transport bug: the server starts and reads
   stdin but never writes responses to JSON-RPC requests. We plan to replace
-  fastmcp with the standard `mcp` library (mcp 1.27.2).
+  fastmcp with the standard `mcp` library (mcp 2.x callback Server API).
 
 This test validates the stdio transport at TWO levels:
   1. RAW JSON-RPC over subprocess stdin/stdout (wire-level validation)
@@ -32,25 +32,36 @@ SERVER_CODE = textwrap.dedent("""\
     import anyio
     from mcp.server import Server
     from mcp import stdio_server
-    from mcp.types import Tool, TextContent
+    from mcp.types import (
+        CallToolRequestParams,
+        CallToolResult,
+        ListToolsResult,
+        TextContent,
+        Tool,
+    )
 
-    server = Server("test-server")
-
-    @server.list_tools()
-    async def list_tools():
-        return [
+    async def list_tools(ctx, params):
+        return ListToolsResult(tools=[
             Tool(
                 name="ping",
                 description="Simple ping tool",
-                inputSchema={"type": "object", "properties": {}},
+                input_schema={"type": "object", "properties": {}},
             )
-        ]
+        ])
 
-    @server.call_tool()
-    async def call_tool(name: str, arguments: dict):
-        if name == "ping":
-            return [TextContent(type="text", text="pong")]
-        raise ValueError(f"Unknown tool: {name}")
+    async def call_tool(ctx, params: CallToolRequestParams):
+        if params.name == "ping":
+            return CallToolResult(
+                content=[TextContent(type="text", text="pong")],
+                is_error=False,
+            )
+        raise ValueError(f"Unknown tool: {params.name}")
+
+    server = Server(
+        "test-server",
+        on_list_tools=list_tools,
+        on_call_tool=call_tool,
+    )
 
     async def main():
         async with stdio_server() as (read_stream, write_stream):
@@ -364,7 +375,7 @@ def main():
     print()
     print("=" * 70)
     print("  Phase 1.1 - Critical MCP stdio validation")
-    print("  Testing: mcp library v1.27.2 - stdio_server() transport")
+    print("  Testing: mcp library 2.x - stdio_server() transport")
     print("=" * 70)
     print()
 
@@ -421,7 +432,7 @@ def main():
         print("  - threading-based read timeout is recommended over select.select")
         print()
         print("  This means fastmcp 3.4.2 can be safely replaced with the")
-        print("  standard mcp library (mcp 1.27.2) for OPP/OL/ORF MCP servers.")
+        print("  standard mcp library (mcp 2.x callback API) for OPP/OL/ORF MCP servers.")
 
     print()
     print("=" * 70)
@@ -434,7 +445,7 @@ def main():
 
 SERVER_SIDE_TEMPLATE = """
 # ======================================================================
-#  SERVER-SIDE TEMPLATE - Standard MCP Library (mcp 1.27.2)
+#  SERVER-SIDE TEMPLATE - Standard MCP Library (mcp 2.x callback API)
 #
 #  Replace existing fastmcp-based server with this pattern.
 #
@@ -444,21 +455,20 @@ SERVER_SIDE_TEMPLATE = """
 import anyio
 from mcp.server import Server
 from mcp import stdio_server
-from mcp.types import Tool, TextContent
-
-server = Server(
-    "my-server-name",
-    version="1.0.0",
-    instructions="My MCP server",
+from mcp.types import (
+    CallToolRequestParams,
+    CallToolResult,
+    ListToolsResult,
+    TextContent,
+    Tool,
 )
 
-@server.list_tools()
-async def list_tools():
-    return [
+async def list_tools(ctx, params):
+    return ListToolsResult(tools=[
         Tool(
             name="my_tool",
             description="What this tool does",
-            inputSchema={
+            input_schema={
                 "type": "object",
                 "properties": {
                     "param1": {
@@ -469,14 +479,24 @@ async def list_tools():
                 "required": ["param1"],
             },
         ),
-    ]
+    ])
 
-@server.call_tool()
-async def call_tool(name: str, arguments: dict):
-    if name == "my_tool":
-        result = f"Processed: {arguments.get('param1')}"
-        return [TextContent(type="text", text=result)]
-    raise ValueError(f"Unknown tool: {name}")
+async def call_tool(ctx, params: CallToolRequestParams):
+    if params.name == "my_tool":
+        result = f"Processed: {(params.arguments or {}).get('param1')}"
+        return CallToolResult(
+            content=[TextContent(type="text", text=result)],
+            is_error=False,
+        )
+    raise ValueError(f"Unknown tool: {params.name}")
+
+server = Server(
+    "my-server-name",
+    version="1.0.0",
+    instructions="My MCP server",
+    on_list_tools=list_tools,
+    on_call_tool=call_tool,
+)
 
 async def main():
     async with stdio_server() as (read_stream, write_stream):
