@@ -51,7 +51,9 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import zipfile
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -128,6 +130,10 @@ def use_real_llm(monkeypatch):
     if local_yaml.exists():
         monkeypatch.setenv("OL_CONFIG_PATH", str(local_yaml))
 
+    # The in-process OL MCP / Judge paths need the REAL litellm (see
+    # _load_real_litellm); tests/conftest.py otherwise keeps the stub.
+    _load_real_litellm()
+
     # e2e-test-suite#473: the shared capability gate decides, never a vendor
     # key list. It reads the same config and environment the test will run with.
     from omni_suite.llm_channel import llm_channel_available
@@ -163,11 +169,64 @@ def use_opp_mcp(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
+# Real-litellm loader (undoes tests/conftest.py stubs for the real-LLM gate)
+# ---------------------------------------------------------------------------
+
+_REAL_LITELLM_LOADED = False
+
+
+def _load_real_litellm() -> None:
+    """Swap tests/conftest.py's heavy-import litellm stub for the real package.
+
+    tests/conftest.py pre-stubs ``litellm`` (and blocks re-imports via a
+    sys.meta_path finder) so FAKE_LLM contract tests start fast. That stub
+    is fatal for every in-process real-LLM path in this file — the OL MCP
+    tools and JudgeService build ``ModelPool`` inside the pytest process,
+    and the stub ``Router`` raises ``Router() takes no arguments``. Gated on
+    ``OMNI_RUN_REAL_LLM=1`` so fake/contract runs keep the stub.
+
+    The meta_path blocker stays removed for the session: litellm 2.x imports
+    its provider/config submodules lazily at Router-construction time, so a
+    restored blocker would stub those mid-run (empty classes missing every
+    method). Keeping it off is safe — every other blocked top-level package
+    (torch, transformers, typer, ...) is already pinned in ``sys.modules``
+    by conftest's setdefault, so those stubs keep winning.
+    """
+    global _REAL_LITELLM_LOADED
+    if _REAL_LITELLM_LOADED or os.environ.get("OMNI_RUN_REAL_LLM") != "1":
+        return
+    sys.meta_path[:] = [
+        f for f in sys.meta_path if type(f).__module__ != "tests.conftest"
+    ]
+    for name in [
+        n for n in sys.modules if n == "litellm" or n.startswith("litellm.")
+    ]:
+        del sys.modules[name]
+    import litellm  # noqa: F401
+    import litellm.exceptions  # noqa: F401
+    import litellm.types.router  # noqa: F401
+    # Re-bind ol_pool.router's lazy globals when it was already imported and
+    # bound under the stub (e.g. an earlier ModelPool init attempt).
+    if "ol_pool.router" in sys.modules:
+        import ol_pool.router as _router_mod
+
+        _router_mod._litellm_ready = False
+        _router_mod._ensure_litellm()
+    _REAL_LITELLM_LOADED = True
+
+
+# ---------------------------------------------------------------------------
 # Helpers — subprocess env (unchanged)
 # ---------------------------------------------------------------------------
 
 def _build_subprocess_env() -> dict[str, str]:
-    """Build env for ol_cli / orf.cli subprocess: src dirs on PYTHONPATH, no FAKE env vars."""
+    """Build env for ol_cli / orf.cli subprocess: src dirs on PYTHONPATH, no FAKE env vars.
+
+    The caller's PYTHONPATH/PYTHONHOME are dropped on purpose: a parent shell
+    whose PYTHONPATH points at external site-packages (e.g. Hermes-injected
+    python-3.14 packages) makes the subprocess import a foreign litellm and
+    crash with ``ModelPool initialization failed: Router() takes no arguments``.
+    """
     env = os.environ.copy()
     suite_root = Path(__file__).resolve().parents[1]
     src_dirs = [
@@ -176,7 +235,9 @@ def _build_subprocess_env() -> dict[str, str]:
         str(suite_root / "Omni_Localizer" / "src"),
         str(suite_root / "Omni_Re_Formatter" / "src"),
     ]
-    env["PYTHONPATH"] = ":".join(filter(None, src_dirs + [env.get("PYTHONPATH", "")]))
+    env.pop("PYTHONPATH", None)
+    env.pop("PYTHONHOME", None)
+    env["PYTHONPATH"] = os.pathsep.join(src_dirs)
     env["OPP_CONFIG_PATH"] = str(suite_root / "Omni_Pre_Processor" / "config" / "default.yaml")
     env.pop("OMNI_TEST_FAKE_LLM", None)
     env.pop("OMNI_TEST_FAKE_PANDOC", None)
@@ -223,6 +284,41 @@ def _mcp_output_path(result: dict, what: str) -> Path:
     raw = content.get("output_path") or result.get("output_path")
     assert raw, f"{what}: MCP result has no output_path: {sorted(result)}"
     return Path(raw)
+
+
+@contextmanager
+def _orf_mcp_allowed_dirs(output_path: Path):
+    """Prepend the artifact parent dir of ``output_path`` to ORF_MCP_ALLOWED_DIRS.
+
+    ORF MCP is fail-CLOSED and caches its PathValidator as a lazy singleton,
+    so the env var is only read on first validator use: the singleton is
+    reset here before and after the block. The caller's previous value is
+    preserved (prepended dirs win) and restored afterwards so the ambient
+    value never leaks across tests; when unset, the baseline mirrors
+    conftest (tempdir + suite root). Without this, an ambient
+    ``ORF_MCP_ALLOWED_DIRS`` pointing anywhere else rejects every
+    test-written path with PATH_NOT_ALLOWED.
+    """
+    from orf.mcp.common import reset_config_and_validator
+
+    suite_root = Path(__file__).resolve().parents[1]
+    prev = os.environ.get("ORF_MCP_ALLOWED_DIRS")
+    baseline = os.pathsep.join([tempfile.gettempdir(), str(suite_root)])
+    # out_dir's parent (= artifact/session root): covers the ORF output plus
+    # the sibling opp/ol intermediate dirs the MCP calls read from.
+    allowed_root = output_path.parent.parent.resolve()
+    os.environ["ORF_MCP_ALLOWED_DIRS"] = os.pathsep.join(
+        [str(allowed_root), prev or baseline]
+    )
+    reset_config_and_validator()
+    try:
+        yield
+    finally:
+        reset_config_and_validator()
+        if prev is None:
+            os.environ.pop("ORF_MCP_ALLOWED_DIRS", None)
+        else:
+            os.environ["ORF_MCP_ALLOWED_DIRS"] = prev
 
 
 # ---------------------------------------------------------------------------
@@ -562,22 +658,23 @@ def _run_orf(
             images_payload = json.loads(images_json.read_text(encoding="utf-8"))
             images_list = images_payload.get("images")
 
-        if intermediate_format == "xliff":
-            result_str = apply_xliff(
-                input_file=str(skeleton_path),
-                xliff_path=str(translated_intermediate),
-                output_path=str(output_path),
-                format=target_format,
-                images=images_list,
-            )
-        else:
-            result_str = apply_md(
-                input_md=str(translated_intermediate),
-                target_format=target_format,
-                output_path=str(output_path),
-                images=images_list,
-                separate_images=separate_images,
-            )
+        with _orf_mcp_allowed_dirs(output_path):
+            if intermediate_format == "xliff":
+                result_str = apply_xliff(
+                    input_file=str(skeleton_path),
+                    xliff_path=str(translated_intermediate),
+                    output_path=str(output_path),
+                    format=target_format,
+                    images=images_list,
+                )
+            else:
+                result_str = apply_md(
+                    input_md=str(translated_intermediate),
+                    target_format=target_format,
+                    output_path=str(output_path),
+                    images=images_list,
+                    separate_images=separate_images,
+                )
         result = json.loads(result_str)
         assert result.get("success"), f"ORF MCP apply failed: {result}"
         return _mcp_output_path(result, "ORF MCP apply")
