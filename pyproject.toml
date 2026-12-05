@@ -17,14 +17,18 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "structlog>=24.1.0",
+    # tests/production/test_e2_load.py imports psutil at module scope (no
+    # importorskip), so a missing psutil is a *collection error*, not a skip.
+    # It was in no manifest at all until #471 ⇒ every clean-room run died here.
+    "psutil>=5.9.0",
     # tests/test_mcp_smoke.py + tests/validation/test_transport_parity.py drive
     # the shipped servers through fastmcp's in-process Client over stdio. This
     # used to resolve *transitively* from OPP's `mcp` extra (`fastmcp>=1.0.0`);
     # the mcp 2.x migration dropped that unused dependency from OPP, so the
     # suite must declare its own test client explicitly (fastmcp 4.x is the
-    # release line that pairs with mcp 2.x — `fastmcp` 3.x raises ImportError on
-    # `from fastmcp import Client` without the `[client]` extra).
-    "fastmcp[client]>=4.2.6,<5.0.0",
+    # release line that pairs with mcp 2.x). No `[client]` extra: fastmcp 4.x
+    # ships the client in the base package (`[client]` only existed in 3.x).
+    "fastmcp>=4.2.6,<5.0.0",
     # Probed by scripts/format_matrix_verifier.py (AVAILABILITY["nbformat"]) to
     # gate the ipynb input row of the 390-cell matrix. Looks redundant — nbformat
     # is in OPP's `notebook` extra and validation.yml installs it — but that is
@@ -37,6 +41,31 @@ dev = [
     # CI install lines stay only as annotated fallbacks.
     "pytest-timeout>=2.1.0",
     "reportlab>=4.2.0",
+    # ── 「装完即测」闭环补全（#464 / #471）────────────────────────────────
+    # 同一类病：tests/ 里模块级 import 了这些包，而它们只出现在 CI 的
+    # ad-hoc `uv pip install` 行里（第二真相）。陌生人按 README 自举后
+    # `pytest` 在 collection 阶段就死，且报错指向「No module named …」，
+    # 用户无从知道该装什么。判据：模块级 import 且无 importorskip 兜底。
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "python-docx>=1.1.0",
+    "python-pptx>=0.6.23",
+    "pypandoc-binary>=1.13",
+    "opentelemetry-api>=1.20.0",
+    "opentelemetry-sdk>=1.20.0",
+    "markdownify>=0.11.0",
+    "chardet>=5.0.0",
+    "openpyxl>=3.1.0",
+    "lxml>=5.0.0",
+    "yake>=0.4.8",
+    "pillow>=10.0.0",
+    "pytesseract>=0.3.10",
+    "pybreaker>=1.0.0",
+    "pymupdf>=1.24.0",
+    "pandas>=2.1.0",
+    # weasyprint 故意不在 dev extra：它要系统 GTK/Pango，Windows 原生装不上
+    # （ORF 单独设 [weasyprint] extra 就是这个原因）。缺它时 PDF 用例 skip，
+    # 不算 collection error。
 ]
 
 [project.scripts]
@@ -118,6 +147,21 @@ module = "tests.*"
 check_untyped_defs = false
 
 [tool.pytest.ini_options]
+# `pytest` typed at the repo root must collect ONLY the suite's own tests.
+# Without these two keys it also walks into the three cloned sub-repos and dies
+# with ImportPathMismatchError (two `tests/conftest.py` with the same module
+# name) plus "option names {'--golden-capture'} already added" — e2e#470.
+testpaths = ["tests"]
+norecursedirs = [
+    "Omni_Pre_Processor",
+    "Omni_Localizer",
+    "Omni_Re_Formatter",
+    "omni_security",
+    ".venv*",
+    "validation-runs",
+    "node_modules",
+    "*.egg-info",
+]
 markers = [
     "asyncio: async test functions",
     "e2e: end-to-end tests",

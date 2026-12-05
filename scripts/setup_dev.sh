@@ -198,7 +198,7 @@ if [ "$CHECK_ONLY" = false ]; then
         # `python3` is not the pinned interpreter the suite runs steps in an
         # empty venv and every python step dies with ModuleNotFoundError
         # (e2e-test-suite#439).
-        UV_PROJECT_ENVIRONMENT="$VENV_DIR" uv sync
+        UV_PROJECT_ENVIRONMENT="$VENV_DIR" uv sync --extra dev
         ok "uv sync complete — root package + omni_security installed"
 
         # `uv sync` only installs the workspace ROOT's dependency closure: the
@@ -214,10 +214,15 @@ if [ "$CHECK_ONLY" = false ]; then
         uv pip install --python "$VENV_DIR/bin/python" \
             -e "$WORKSPACE_ROOT/Omni_Pre_Processor" \
             -e "$WORKSPACE_ROOT/Omni_Localizer[mcp]" \
-            -e "$WORKSPACE_ROOT/Omni_Re_Formatter" \
+            -e "$WORKSPACE_ROOT/Omni_Re_Formatter[weasyprint]" \
             -c "$LOCK_CONSTRAINTS"
         rm -f "$LOCK_CONSTRAINTS"
         ok "3 sub-repos installed (editable)"
+        # [weasyprint] is a Linux/macOS-only extra (it needs system GTK/Pango).
+        # Without it the two PDF backfill scenarios (orf-md-pdf, orf-xliff-pdf)
+        # fail instead of skipping, so install it here rather than let a fresh
+        # env report 2 phantom failures (measured 2026-12-04: 101 passed,
+        # 2 failed, both PDF).
         # Fail loud instead of letting ~N scenarios fail one by one later.
         if ! "$VENV_DIR/bin/python" -c "import mcp, opp, ol_mcp, orf" >/dev/null 2>&1; then
             err "uv sync finished but $VENV_DIR/bin/python cannot import mcp/opp/ol_mcp/orf."
@@ -225,6 +230,12 @@ if [ "$CHECK_ONLY" = false ]; then
             exit 1
         fi
         ok "venv smoke check passed (mcp + opp / ol_mcp / orf importable)"
+        # PDF scenarios need weasyprint (and system GTK/Pango). Probe it so a
+        # missing system lib produces one clear warning here instead of two
+        # failures buried in a 113-scenario run.
+        if ! "$VENV_DIR/bin/python" -c "import weasyprint" >/dev/null 2>&1; then
+            warn "weasyprint 不可用（通常是缺系统 GTK/Pango）：orf-md-pdf / orf-xliff-pdf 两个 PDF 场景会失败"
+        fi
     else
         warn "uv not found — falling back to pip install -e for each submodule"
         warn "Install uv for the recommended workflow: https://docs.astral.sh/uv/"
