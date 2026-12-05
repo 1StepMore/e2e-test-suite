@@ -123,7 +123,7 @@ class _MCPSessionAdapter:
 
     async def call_tool(self, name: str, arguments: dict) -> dict:
         result = await self._session.call_tool(name, arguments or {})
-        if result.isError:
+        if result.is_error:
             return {
                 "success": False,
                 "error": getattr(result, "error", "unknown"),

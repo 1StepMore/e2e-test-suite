@@ -234,7 +234,7 @@ def _mcp_call(tool_name: str, arguments: dict, config: Path | None,
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 result = await session.call_tool(tool_name, arguments={"params": arguments})
-                if result.isError:
+                if result.is_error:
                     raise RuntimeError(f"MCP tool error: {result.content}")
                 content = result.content
                 if isinstance(content, list) and content:

@@ -339,7 +339,7 @@ async def _client_session_stdio() -> dict:
                         text += c.text
                 assert "pong" in text, \
                     f"Expected 'pong', got: {text!r}"
-                assert call_result.isError is False
+                assert call_result.is_error is False
                 print(f"  OK: {text}")
                 results["steps"]["call_tool"] = {
                     "status": "pass",
