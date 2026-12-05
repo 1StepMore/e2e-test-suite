@@ -939,7 +939,7 @@ def _protocol_response(result: Any) -> dict[str, Any]:
     parsed JSON envelope when the server returned one (TextContent JSON),
     else the raw text.
     """
-    if getattr(result, "isError", False):
+    if getattr(result, "is_error", False):
         text = _content_text(result)
         return {
             "success": False,
