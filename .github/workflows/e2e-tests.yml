@@ -1,6 +1,7 @@
 name: Omni Suite E2E Tests
 
 on:
+  workflow_dispatch:  # 手动触发真实 LLM 夜跑（L3 自证需要随时可跑，不必等周一）
   push:
     branches: [main, master]
   pull_request:
