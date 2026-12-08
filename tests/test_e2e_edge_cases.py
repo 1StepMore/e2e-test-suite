@@ -96,7 +96,9 @@ class TestEmptyInputs:
         empty.write_bytes(b"")
         result = asyncio.run(extract_document(file_path=str(empty), output_formats="md"))
         if not result.get("success"):
-            assert result.get("error") or result.get("message")
+            # extract_document reports failures in `errors` (list of strings);
+            # `error`/`message` are kept as fallbacks for older payload shapes.
+            assert result.get("errors") or result.get("error") or result.get("message"), result
 
     def test_ol_translate_md_empty_string(self, tmp_path):
         """OL translate-md with empty file should not crash."""
