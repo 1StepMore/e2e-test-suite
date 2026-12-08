@@ -43,7 +43,22 @@ for entry in "${subs[@]}"; do
         rm -rf "$target"
     fi
     echo "[INFO]  Cloning $name from $url (ref=$ref)"
-    if ! git clone --depth 1 --branch "$ref" "$url" "$target"; then
+    if [[ "$ref" =~ ^[0-9a-f]{7,40}$ ]]; then
+        # A raw commit SHA: `git clone --branch` only accepts branch/tag names.
+        # Fetch the exact commit so a module repo's CI can test the PR head
+        # rather than main (suite#461: otherwise pyproject-only PRs read green
+        # and turn main red after merge).
+        mkdir -p "$target"
+        git -C "$target" init -q
+        git -C "$target" remote add origin "$url"
+        if ! git -C "$target" fetch -q --depth 1 origin "$ref"; then
+            echo "[ERR]   Failed to fetch $name at $ref. Run manually:"
+            echo "        git init $target && git -C $target remote add origin $url"
+            echo "        git -C $target fetch --depth 1 origin $ref && git -C $target checkout FETCH_HEAD"
+            exit 1
+        fi
+        git -C "$target" checkout -q FETCH_HEAD
+    elif ! git clone --depth 1 --branch "$ref" "$url" "$target"; then
         echo "[ERR]   Failed to clone $name. Run manually:"
         echo "        git clone --depth 1 --branch $ref $url $target"
         exit 1
