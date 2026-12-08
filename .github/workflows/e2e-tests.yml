@@ -154,7 +154,12 @@ jobs:
             --tb=short -q --no-header 2>&1 | tee /tmp/orf-tests.log | tail -40
         env:
           OMNI_TEST_FAKE_LLM: "1"
-          OMNI_TEST_FAKE_PANDOC: "1"
+          # NOT OMNI_TEST_FAKE_PANDOC: ORF's fail-closed guards
+          # (test_apply_md_false_success, ORF#122) put a fake pandoc on PATH and
+          # assert the CLI exits non-zero when it fails. The process-wide stub
+          # turned every conversion into a *success*, so those cases could never
+          # pass on CI and read as product bugs (ORF#136). Real pandoc is
+          # installed above; ORF module tests run against it.
 
       - name: Run suite-level e2e tests
         run: |
