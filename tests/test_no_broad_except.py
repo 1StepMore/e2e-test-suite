@@ -119,18 +119,7 @@ def _collect_violations(src_root: Path) -> list[dict]:
     [
         pytest.param(SRC_ROOTS[0], id="Omni_Pre_Processor"),
         pytest.param(SRC_ROOTS[1], id="Omni_Localizer"),
-        pytest.param(
-            SRC_ROOTS[2],
-            id="Omni_Re_Formatter",
-            # ORF#137 已就地给 artifact_validator.py:124/201 标 `# expected`
-            # （捕获后把 exc 拼进返回的错误字符串，不是静默吞）。该修复在成员仓，
-            # CI 这里从 ORF main clone，因此要等 ORF#137 合并后才不再违规。
-            # strict=False：修好后 XPASS 不报错，届时删掉这条 mark 即可。
-            marks=pytest.mark.xfail(
-                reason="ORF#137 pending merge: artifact_validator.py:124/201 broad-except 已标 # expected",
-                strict=False,
-            ),
-        ),
+        pytest.param(SRC_ROOTS[2], id="Omni_Re_Formatter"),
     ],
 )
 def test_no_broad_except_without_safeguards(src_root: Path) -> None:
