@@ -26,7 +26,8 @@ import argparse
 import json
 import subprocess
 import sys
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 
 def resolve_approval(

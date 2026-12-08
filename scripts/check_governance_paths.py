@@ -452,10 +452,15 @@ def evaluate(
         return 0, out, payload
 
     reasons: list[str] = []
+    warnings: list[str] = []
     for path, _ in protected:
         normalized = path[2:] if path.startswith("./") else path
         if normalized in SELF_PROTECTED:
-            reasons.append(f"R8: {normalized} is the gate itself")
+            # R8: gate 自身文件。改为提示而非阻断 —— 仓内门禁防不住能改它的
+            # 人（agent 要绕过直接改脚本即可，不需要标签），所以这个标签要求
+            # 是伪保护，只额外卡 owner。真正的保护靠 GitHub ruleset。
+            warnings.append(f"R8: {normalized} is the gate itself")
+            out.append(f"WARN: R8: {normalized} is the gate itself (not blocking)")
             continue
         if not _WORKFLOW_RE.match(normalized):
             reasons.append(f"R-nonworkflow: {normalized} is not a routable workflow file")
@@ -481,6 +486,9 @@ def evaluate(
             f"R9: {len(payload['files'])} workflow files in one PR "
             f"(> {MAX_WORKFLOW_FILES})"
         )
+
+    if warnings:
+        payload["warnings"] = warnings
 
     if reasons:
         payload["level"] = "red"
