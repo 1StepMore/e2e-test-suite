@@ -3,8 +3,13 @@
 Two layers, in priority order:
 
 **Layer 1 — owner approval.**  A PR touching a ``CODEOWNERS``-gated surface is
-allowed when the ``governance-approved`` label is present. Owner approval always
-beats machine judgement: the label short-circuits everything below.
+allowed when the ``governance-approved`` label is present *and was added by the
+repo owner*: the label is writable by any actor with write access, so
+``check_label_approver.py`` resolves the actor from the issue timeline before
+this script ever sees a label. The workflow passes ``--labels`` only when that
+attribution holds; a bot-added label arrives here as "no label at all" and falls
+through to the semantic layer below. Owner approval always beats machine
+judgement: a verified label short-circuits everything below.
 
 **Layer 2 — semantic classification.**  Without the label the gate no longer
 blocks on "the file was touched". It asks the question that actually matters:
