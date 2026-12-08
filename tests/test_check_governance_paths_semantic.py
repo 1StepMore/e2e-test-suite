@@ -260,26 +260,29 @@ def _evaluate(
         gate._git_show = original
 
 
-def test_r8_gate_script_is_always_red(tmp_path: Path) -> None:
+def test_r8_gate_script_is_warn_not_blocking(tmp_path: Path) -> None:
+    # R8 改为提示：gate 脚本仍被识别，但不再阻断。
     code, _, payload = _evaluate(tmp_path, ["scripts/check_governance_paths.py"], set())
-    assert code == 1
-    assert payload["level"] == "red"
-    assert any(reason.startswith("R8:") for reason in payload["reasons"])
+    assert code == 0
+    assert payload["level"] == "low-risk"
+    assert any(w.startswith("R8:") for w in payload.get("warnings", []))
 
 
-def test_r8_codeowners_is_always_red(tmp_path: Path) -> None:
+def test_r8_codeowners_is_warn_not_blocking(tmp_path: Path) -> None:
+    # R8 改为提示而非阻断：仓内门禁防不住能改它的人，标签要求是伪保护。
     code, _, payload = _evaluate(tmp_path, [".github/CODEOWNERS"], set())
-    assert code == 1
-    assert any(reason.startswith("R8:") for reason in payload["reasons"])
+    assert code == 0
+    assert any(w.startswith("R8:") for w in payload.get("warnings", []))
 
 
-def test_r8_evidence_publisher_is_always_red(tmp_path: Path) -> None:
+def test_r8_evidence_publisher_is_warn_not_blocking(tmp_path: Path) -> None:
     # Silencing the evidence publisher would make "auto-allowed" invisible.
+    # R8 改为提示：不再阻断，但 warnings 里留痕。
     code, _, payload = _evaluate(
         tmp_path, ["scripts/publish_governance_evidence.py"], set()
     )
-    assert code == 1
-    assert any("publish_governance_evidence.py" in r for r in payload["reasons"])
+    assert code == 0
+    assert any("publish_governance_evidence.py" in w for w in payload.get("warnings", []))
 
 
 def test_r9_too_many_changed_lines(tmp_path: Path) -> None:

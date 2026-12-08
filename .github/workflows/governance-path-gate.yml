@@ -14,9 +14,23 @@ jobs:
         with: {fetch-depth: 0}
       - name: Changed files vs base
         run: git diff --name-only "origin/${{ github.base_ref }}...HEAD" > /tmp/changed.txt
+      - name: Resolve effective governance approval
+        # The label alone is not approval: it is writable by any actor with write
+        # access, automation included. Only an owner-added label that is still
+        # present counts; everything else falls through to the semantic layer.
+        id: approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          python3 scripts/check_label_approver.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --pr "${{ github.event.pull_request.number }}" \
+            --label governance-approved \
+            --owner "${{ github.repository_owner }}" | tee -a "$GITHUB_OUTPUT"
       - name: Enforce governance approval
         env:
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          LABELS: ${{ steps.approval.outputs.approved == 'true' && 'governance-approved' || '' }}
         run: |
           set -o pipefail
           python3 scripts/check_governance_paths.py \

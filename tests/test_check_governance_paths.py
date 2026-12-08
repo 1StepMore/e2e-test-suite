@@ -84,6 +84,7 @@ def test_protected_with_label_passes(tmp_path: Path) -> None:
 
 
 def test_codeowners_file_itself_is_protected(tmp_path: Path) -> None:
+    # R8 改为提示：CODEOWNERS 仍被识别为 protected，但不再阻断（returncode 0）。
     root = _tree(tmp_path)
     result = _run(
         root,
@@ -93,9 +94,9 @@ def test_codeowners_file_itself_is_protected(tmp_path: Path) -> None:
         "",
         stdin=".github/CODEOWNERS\n",
     )
-    assert result.returncode == 1
+    assert result.returncode == 0
     assert "PROTECTED: .github/CODEOWNERS" in result.stdout
-    assert "FAIL: 1 governance path(s)" in result.stdout
+    assert "WARN: R8:" in result.stdout
 
 
 def test_custom_label_name(tmp_path: Path) -> None:

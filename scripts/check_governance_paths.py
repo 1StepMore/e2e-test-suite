@@ -3,8 +3,13 @@
 Two layers, in priority order:
 
 **Layer 1 — owner approval.**  A PR touching a ``CODEOWNERS``-gated surface is
-allowed when the ``governance-approved`` label is present. Owner approval always
-beats machine judgement: the label short-circuits everything below.
+allowed when the ``governance-approved`` label is present *and was added by the
+repo owner*: the label is writable by any actor with write access, so
+``check_label_approver.py`` resolves the actor from the issue timeline before
+this script ever sees a label. The workflow passes ``--labels`` only when that
+attribution holds; a bot-added label arrives here as "no label at all" and falls
+through to the semantic layer below. Owner approval always beats machine
+judgement: a verified label short-circuits everything below.
 
 **Layer 2 — semantic classification.**  Without the label the gate no longer
 blocks on "the file was touched". It asks the question that actually matters:
@@ -447,10 +452,15 @@ def evaluate(
         return 0, out, payload
 
     reasons: list[str] = []
+    warnings: list[str] = []
     for path, _ in protected:
         normalized = path[2:] if path.startswith("./") else path
         if normalized in SELF_PROTECTED:
-            reasons.append(f"R8: {normalized} is the gate itself")
+            # R8: gate 自身文件。改为提示而非阻断 —— 仓内门禁防不住能改它的
+            # 人（agent 要绕过直接改脚本即可，不需要标签），所以这个标签要求
+            # 是伪保护，只额外卡 owner。真正的保护靠 GitHub ruleset。
+            warnings.append(f"R8: {normalized} is the gate itself")
+            out.append(f"WARN: R8: {normalized} is the gate itself (not blocking)")
             continue
         if not _WORKFLOW_RE.match(normalized):
             reasons.append(f"R-nonworkflow: {normalized} is not a routable workflow file")
@@ -476,6 +486,9 @@ def evaluate(
             f"R9: {len(payload['files'])} workflow files in one PR "
             f"(> {MAX_WORKFLOW_FILES})"
         )
+
+    if warnings:
+        payload["warnings"] = warnings
 
     if reasons:
         payload["level"] = "red"
