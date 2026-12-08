@@ -24,6 +24,23 @@ def _make_zip(path: Path, entries: dict[str, bytes]) -> Path:
     return path
 
 
+ODT_MIMETYPE = b"application/vnd.oasis.opendocument.text"
+
+
+def _make_odt(path: Path) -> Path:
+    """Create a *spec-conformant* ODT: stored `mimetype` first, then the package.
+
+    A zip holding only `content.xml` is not an ODT (ODF requires the `mimetype`
+    entry, stored uncompressed, as the first member). The old fixture built that
+    degenerate zip and asserted ODT, which OPP's detector correctly refuses.
+    """
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr(zipfile.ZipInfo("mimetype"), ODT_MIMETYPE)
+        zf.writestr("META-INF/container.xml", b"<container/>")
+        zf.writestr("content.xml", b"<content/>")
+    return path
+
+
 class TestZipDisambiguationDirect:
     """Direct tests of _disambiguate_zip_format()."""
 
@@ -142,11 +159,28 @@ class TestOPPDetector:
         assert fmt == FormatType.EPUB
         assert conf > 0.0
 
-    def test_odt_detected(self, tmp_path: Path):
+    def test_odt_reports_unknown_without_extractor(self, tmp_path: Path):
+        """OPP 有意不承诺 ODT：没有 ODT 提取器，判 UNKNOWN 才是对的。
+
+        依据 `opp/detector.py`：ODF 容器 fall through 到 UNKNOWN，并给出
+        "ODT 暂不支持，请另存为 .docx" 的提示（见该文件 ODF 分支注释）。
+        旧断言期望 FormatType.ODT，等于要求产品承诺一个它做不到的格式。
+        转换侧的 ODT 能力在 ORF/OL，不在 OPP 的 detector —— 见 OPP issue。
+        """
+        z = _make_odt(tmp_path / "test.odt")
+        fmt, _ = detect_format(z)
+        assert fmt == FormatType.UNKNOWN
+
+    def test_content_xml_only_zip_is_not_odt(self, tmp_path: Path):
+        """退化 zip（只有 content.xml）不是 ODT —— 固定口径差异，见 OPP issue。
+
+        ORF 的 `_disambiguate_zip_format` 接受 content.xml 作兜底判 odt，
+        OPP 的 detector 要求 mimetype；这里断言 OPP 的严格口径，避免两边
+        差异再次以"偶发红"的形式出现。
+        """
         z = _make_zip(tmp_path / "test.zip", {"content.xml": b"<content/>"})
-        fmt, conf = detect_format(z)
-        assert fmt == FormatType.ODT
-        assert conf > 0.0
+        fmt, _ = detect_format(z)
+        assert fmt == FormatType.UNKNOWN
 
     def test_unknown_zip_returns_unknown(self, tmp_path: Path):
         z = _make_zip(tmp_path / "test.zip", {"random.txt": b"hello"})
