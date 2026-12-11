@@ -157,7 +157,12 @@ def main() -> int:
                                   capture_output=True, text=True, timeout=args.timeout)
             rc, so, se = proc.returncode, proc.stdout, proc.stderr
         except subprocess.TimeoutExpired as exc:
-            rc, so, se = 124, (exc.stdout or ""), (exc.stderr or "") + "\nTIMEOUT"
+            # TimeoutExpired 的 stdout/stderr 是 bytes（即使 text=True），必须先解码
+            def _txt(x):
+                if isinstance(x, bytes):
+                    return x.decode("utf-8", "replace")
+                return x or ""
+            rc, so, se = 124, _txt(exc.stdout), _txt(exc.stderr) + "\nTIMEOUT"
 
         (cell_dir / "rc.txt").write_text(f"{rc}\n", encoding="utf-8")
         (cell_dir / "stdout.tail").write_text("\n".join((so or "").splitlines()[-40:]), encoding="utf-8")
