@@ -300,14 +300,14 @@ means you can switch without re-extracting.
 | 组件 | 路径 | 版本 / SHA |
 |------|------|------|
 | OPP | `Omni_Pre_Processor/` | v0.10.0 |
-| OL | `Omni_Localizer/` | v0.7.1 |
+| OL | `Omni_Localizer/` | v0.7.2 |
 | ORF | `Omni_Re_Formatter/` | v0.5.0 |
 | Omni_Suite | `./` | v0.5.0 |
 | Python 3.13（统一 venv） | `.venv_ol/` | ✅ 当前唯一活跃 venv，所有组件共用 |
 | 旧 venv（已弃用） | `.venv/` | ⚠️ 未装 OL，勿再使用 |
 | OL MCP（console script） | `.venv_ol/bin/ol-mcp` | Python 3.13（入口 `ol_mcp.server:main`）|
 
-v0.10.0 · v0.7.1 · v0.5.0 · v0.5.0（last tested 2026-11-06，全库 run `20261106-061539`）。
+v0.10.0 · v0.7.2 · v0.5.0 · v0.5.0（last tested 2026-11-06，全库 run `20261106-061539`）。
 **Push state（2026-11-06）**: origin（1StepMore）已于 2026-10-06 恢复、推送正常；本地 `main` 与 `origin/main` 同步（2026-11-06 goal 批次四 PR 已合并：`Omni_Localizer`#170 / `Omni_Re_Formatter`#78 / `Omni_Pre_Processor`#115 / 本仓 #247）。
 
 ---

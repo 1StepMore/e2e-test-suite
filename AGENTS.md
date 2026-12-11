@@ -45,10 +45,10 @@ Three-layer positioning: **OPP** (extract) → **OL** (translate) → **ORF** (b
 |---|---|---|
 | Omni_Suite | v0.5.0 | Suite-level orchestration + E2E tests |
 | OPP | v0.10.0 | 16 input formats, MCP with path security |
-| OL | v0.7.1 | 21 MCP tools, 3-stage repair pipeline, StyleGuide injection, --polish pass, 8 quality gates |
+| OL | v0.7.2 | 21 MCP tools, 3-stage repair pipeline, StyleGuide injection, --polish pass, 8 quality gates |
 | ORF | v0.5.0 | 16 backfill formats, Foreman/Specialist |
 
-v0.10.0 · v0.7.1 · v0.5.0 · v0.5.0.
+v0.10.0 · v0.7.2 · v0.5.0 · v0.5.0.
 
 Changelog: `CHANGELOG.md`; compatibility matrix: `COMPATIBILITY.md`.
 

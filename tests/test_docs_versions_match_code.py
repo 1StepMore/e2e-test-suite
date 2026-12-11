@@ -17,12 +17,17 @@ import pytest
 # Project root
 ROOT = Path(__file__).resolve().parent.parent
 
-# Modules and their pyproject.toml paths
+# suite#502: the member source trees are gone from this repo, so a member's
+# version now comes from its installed pinned release. The suite itself is
+# still built from this tree, so its own pyproject.toml stays the source.
 MODULE_PYPROJECT = {
-    "OPP": ROOT / "Omni_Pre_Processor" / "pyproject.toml",
-    "OL": ROOT / "Omni_Localizer" / "pyproject.toml",
-    "ORF": ROOT / "Omni_Re_Formatter" / "pyproject.toml",
     "Omni_Suite": ROOT / "pyproject.toml",
+}
+
+MODULE_DIST = {
+    "OPP": "omni-pre-processor",
+    "OL": "omni-localizer",
+    "ORF": "omni-re-formatter",
 }
 
 # Table-row → component key mapping for AGENTS.md
@@ -49,6 +54,19 @@ def _read_pyproject_version(pyproject_path: Path) -> str:
     if not m:
         raise ValueError(f"Could not find version in {pyproject_path}")
     return m.group(1)
+
+
+def _read_module_version(component: str) -> str:
+    """Return the version a component actually ships.
+
+    Members resolve from their installed release; the suite resolves from
+    its own pyproject.toml.
+    """
+    if component in MODULE_DIST:
+        from importlib.metadata import version as _dist_version
+
+        return _dist_version(MODULE_DIST[component])
+    return _read_pyproject_version(MODULE_PYPROJECT[component])
 
 
 def _parse_agents_version_table(text: str) -> dict[str, str]:
@@ -127,7 +145,7 @@ def test_agents_md_version_table():
         assert doc_ver is not None, (
             f"Component '{row_key}' not found in AGENTS.md version table"
         )
-        actual_ver = _read_pyproject_version(MODULE_PYPROJECT[component])
+        actual_ver = _read_module_version(component)
         assert doc_ver == actual_ver, (
             f"AGENTS.md lists {component} v{doc_ver} "
             f"but pyproject.toml has v{actual_ver}"
@@ -144,7 +162,7 @@ def test_readme_version_table():
         assert doc_ver is not None, (
             f"Component '{row_key}' not found in README.md version table"
         )
-        actual_ver = _read_pyproject_version(MODULE_PYPROJECT[component])
+        actual_ver = _read_module_version(component)
         assert doc_ver == actual_ver, (
             f"README.md lists {component} v{doc_ver} "
             f"but pyproject.toml has v{actual_ver}"
@@ -157,10 +175,10 @@ def test_agents_version_tagline():
     _parse_agents_version_table(agents_text)
 
     # Build expected tagline pattern from pyproject toml
-    suite_ver = _read_pyproject_version(MODULE_PYPROJECT["Omni_Suite"])
-    opp_ver = _read_pyproject_version(MODULE_PYPROJECT["OPP"])
-    ol_ver = _read_pyproject_version(MODULE_PYPROJECT["OL"])
-    orf_ver = _read_pyproject_version(MODULE_PYPROJECT["ORF"])
+    suite_ver = _read_module_version("Omni_Suite")
+    opp_ver = _read_module_version("OPP")
+    ol_ver = _read_module_version("OL")
+    orf_ver = _read_module_version("ORF")
 
     expected_tagline = f"v{opp_ver} · v{ol_ver} · v{orf_ver} · v{suite_ver}."
 
@@ -186,10 +204,10 @@ def test_readme_version_tagline():
     readme_text = (ROOT / "README.md").read_text(encoding="utf-8")
     _parse_readme_version_table(readme_text)
 
-    suite_ver = _read_pyproject_version(MODULE_PYPROJECT["Omni_Suite"])
-    opp_ver = _read_pyproject_version(MODULE_PYPROJECT["OPP"])
-    ol_ver = _read_pyproject_version(MODULE_PYPROJECT["OL"])
-    orf_ver = _read_pyproject_version(MODULE_PYPROJECT["ORF"])
+    suite_ver = _read_module_version("Omni_Suite")
+    opp_ver = _read_module_version("OPP")
+    ol_ver = _read_module_version("OL")
+    orf_ver = _read_module_version("ORF")
 
     expected_tagline = f"v{opp_ver} · v{ol_ver} · v{orf_ver} · v{suite_ver}"
 

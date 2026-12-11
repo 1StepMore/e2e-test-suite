@@ -435,7 +435,7 @@ opp ──── MD / XLIFF ────▶ ol ──── MD / XLIFF ───
 | Module | Current version | Repo | Package name |
 |--------|-----------------|------|--------------|
 | OPP | 0.10.0 | `1StepMore/Omni_Pre_Processor` | `omni-pre-processor` (imports as `opp`) |
-| OL | 0.7.1 | `1StepMore/Omni_Localizer` | `omni-localizer` |
+| OL | 0.7.2 | `1StepMore/Omni_Localizer` | `omni-localizer` |
 | ORF | 0.5.0 | `1StepMore/Omni_Re_Formatter` | `omni-re-formatter` |
 | omni-suite | 0.5.0 | `1StepMore/e2e-test-suite` (this repo) | meta-package, print-only CLI |
 

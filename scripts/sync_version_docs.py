@@ -28,11 +28,17 @@ from pathlib import Path
 SUITE_ROOT = Path(__file__).resolve().parent.parent
 
 # Targets — the four pyproject.toml files that own the version numbers.
+# suite#502: the member source trees are gone from this repo, so a member's
+# version comes from its installed pinned release. The suite is still built
+# from this tree, so its own pyproject.toml stays the source.
 VERSION_SOURCES = {
     "suite": SUITE_ROOT / "pyproject.toml",
-    "opp": SUITE_ROOT / "Omni_Pre_Processor" / "pyproject.toml",
-    "ol": SUITE_ROOT / "Omni_Localizer" / "pyproject.toml",
-    "orf": SUITE_ROOT / "Omni_Re_Formatter" / "pyproject.toml",
+}
+
+MEMBER_DISTS = {
+    "opp": "omni-pre-processor",
+    "ol": "omni-localizer",
+    "orf": "omni-re-formatter",
 }
 
 # Files we touch, with the patterns we update inside each.
@@ -262,7 +268,10 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    from importlib.metadata import version as _dist_version
+
     versions = {key: read_version(path) for key, path in VERSION_SOURCES.items()}
+    versions.update({key: _dist_version(dist) for key, dist in MEMBER_DISTS.items()})
     print(f"Detected versions: {versions}")
 
     replacements = _replacements(versions)
