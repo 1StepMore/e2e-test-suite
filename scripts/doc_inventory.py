@@ -1196,7 +1196,7 @@ _MODULE_PKGS = ("opp", "ol", "orf", "ol_mcp")
 #: verified; #502 gives their ownership back to the member repos.
 _MEMBER_ASSET_TOKENS = frozenset({
     "docs/API.md",               # member docs/API.md (OPP / OL / ORF)
-    "config/default.yaml",       # suite symlink -> Omni_Localizer/config/default.yaml
+    "config/default.yaml",       # suite-owned copy of the member config (#502)
     "opp_agent/SKILL.md",        # OPP agent skill (source tree only)
     "scripts/coverage_matrix.py",  # Omni_Pre_Processor script, referenced suite-relative
 })

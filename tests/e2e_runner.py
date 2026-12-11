@@ -65,7 +65,7 @@ if not any(os.environ.get(k) for k in ("MINIMAX_API_KEY", "BAIDU_API_KEY")):
 
 os.environ.setdefault(
     "OL_CONFIG_PATH",
-    str(_SUITE_ROOT / "Omni_Localizer" / "config" / "local.yaml"),
+    str(_SUITE_ROOT / "config" / "local.yaml"),
 )
 
 # ── Now import component modules (logging already configured) ───────

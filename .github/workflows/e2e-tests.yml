@@ -307,8 +307,8 @@ jobs:
           # triple in the run step below — never written into a vendor-named
           # .env file. The shipped default.yaml already carries a generic
           # OpenAI-compatible profile, so copying it to local.yaml is enough.
-          mkdir -p Omni_Localizer/config
-          cp Omni_Localizer/config/default.yaml Omni_Localizer/config/local.yaml
+          mkdir -p config
+          cp config/default.yaml config/local.yaml
 
       - name: Run nightly real-LLM tests
         run: |
@@ -319,7 +319,7 @@ jobs:
           OMNI_TEST_FAKE_LLM: ""
           OMNI_TEST_FAKE_PANDOC: ""
           OMNI_RUN_REAL_LLM: "1"
-          OL_CONFIG_PATH: Omni_Localizer/config/local.yaml
+          OL_CONFIG_PATH: config/local.yaml
           OPP_CONFIG_PATH: ${{ github.workspace }}/tests/contract/fixtures/opp_config.yaml
           LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || '' }}
           LLM_MODEL:    ${{ secrets.LLM_MODEL || '' }}

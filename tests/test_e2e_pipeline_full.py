@@ -79,7 +79,7 @@ MERIDIAN_PPTX = SUITE_ROOT / "scenarios" / "_fixtures" / "meridian_q1.pptx"
 OPP_SRC = SUITE_ROOT / "Omni_Pre_Processor" / "src"
 OL_SRC = SUITE_ROOT / "Omni_Localizer" / "src"
 ORF_SRC = SUITE_ROOT / "Omni_Re_Formatter" / "src"
-OL_DEFAULT_CONFIG = SUITE_ROOT / "Omni_Localizer" / "config" / "default.yaml"
+OL_DEFAULT_CONFIG = SUITE_ROOT / "config" / "default.yaml"
 
 SYNTHETIC_HTML_CONTENT = """<!DOCTYPE html>
 <html>

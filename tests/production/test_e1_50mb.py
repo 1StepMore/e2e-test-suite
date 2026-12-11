@@ -55,7 +55,7 @@ def run_opp_extraction(input_path: Path) -> subprocess.CompletedProcess:
     env.setdefault("OMNI_TEST_FAKE_LLM", "1")
     env.setdefault("OL_ALLOW_HARDCODED_KEYS", "1")
     env.setdefault("OL_CONFIG_PATH", str(
-        Path(__file__).parent.parent.parent / "Omni_Localizer" / "config" / "default.yaml"
+        Path(__file__).parent.parent.parent / "config" / "default.yaml"
     ))
     output_dir = input_path.parent / "e1_output"
     output_dir.mkdir(parents=True, exist_ok=True)

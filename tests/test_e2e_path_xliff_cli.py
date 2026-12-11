@@ -73,7 +73,7 @@ class TestPathXliffCLI:
 
         config_path = (
             Path(__file__).resolve().parent.parent
-            / "Omni_Localizer" / "config" / "default.yaml"
+            / "config" / "default.yaml"
         )
         env = _make_subprocess_env()
         dummy_env = {

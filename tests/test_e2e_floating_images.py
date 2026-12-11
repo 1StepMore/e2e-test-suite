@@ -73,7 +73,7 @@ SUITE_ROOT = Path(__file__).resolve().parents[1]
 OPP_SRC = SUITE_ROOT / "Omni_Pre_Processor" / "src"
 OL_SRC = SUITE_ROOT / "Omni_Localizer" / "src"
 ORF_SRC = SUITE_ROOT / "Omni_Re_Formatter" / "src"
-OL_CONFIG = SUITE_ROOT / "Omni_Localizer" / "config" / "default.yaml"
+OL_CONFIG = SUITE_ROOT / "config" / "default.yaml"
 # OPP#200: suite fixture (member source tree absent in pure-consumer mode, suite#502)
 OPP_CONFIG = SUITE_ROOT / "tests" / "contract" / "fixtures" / "opp_config.yaml"
 

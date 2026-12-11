@@ -68,7 +68,7 @@ _BASE_ENV: dict[str, str] = {
         "OMNI_TEST_FAKE_PANDOC",
         # Canonical provider keys are stripped here so no live secret is
         # inherited by a CLI subprocess (or echoed into pytest failure
-        # output). Keep in sync with Omni_Localizer/config/default.yaml.
+        # output). Keep in sync with config/default.yaml.
         "AMD_API_KEY",
         "ZHIPU_API_KEY",
     )

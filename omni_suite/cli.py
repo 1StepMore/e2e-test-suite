@@ -110,7 +110,7 @@ def _validate_env(require_llm: bool = False) -> None:
     msg = (
         "⚠️  No usable LLM channel. Configure an OpenAI-compatible endpoint "
         "with all three of LLM_BASE_URL + LLM_MODEL + LLM_API_KEY, or add "
-        "your own provider profile to Omni_Localizer/config/local.yaml "
+        "your own provider profile to config/local.yaml "
         "(or point OL_CONFIG_PATH at a config whose every role resolves at "
         "least one usable model).\n"
         f"   Detected: {reason}\n"
@@ -124,7 +124,7 @@ def _validate_env(require_llm: bool = False) -> None:
             "OMNI_MISSING_LLM_KEYS",
             "No usable LLM channel: " + reason + ". Configure the generic "
             "triple (LLM_BASE_URL + LLM_MODEL + LLM_API_KEY) or add your own "
-            "profile in Omni_Localizer/config/local.yaml (or via "
+            "profile in config/local.yaml (or via "
             "OL_CONFIG_PATH).",
         )
 
