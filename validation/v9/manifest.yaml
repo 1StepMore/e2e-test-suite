@@ -209,7 +209,7 @@ cells:
     repo: "suite"
     owner: "套件(OPP+OL+ORF)"
     runner: "python"
-    entry: "scripts/format_matrix_verifier.py --real-llm --real-pandoc --corpus real --parallel 4 --subset docx --path-filter md --timeout 900 --out-dir {out} --json"
+    entry: "scripts/format_matrix_verifier.py --real-llm --real-pandoc --corpus real --parallel 1 --subset docx --path-filter md --timeout 900 --out-dir {out} --json"
     artifact_glob: "{out}/**/*"
     conclusion_prompt: "打开 docx→md 这一组的产物，一句话说转化结果对不对得上原件。"
     llm: "none"
