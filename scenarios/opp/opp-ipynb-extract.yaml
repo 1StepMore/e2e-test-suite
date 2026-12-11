@@ -21,9 +21,8 @@ instructions: |
      failure — and the scenario never asserts extraction success
      unconditionally.
   2. The fixture EXISTS and is git-tracked at
-     Omni_Pre_Processor/tests/fixtures/ipynb/sample.ipynb (also copied
-     to scenarios/_fixtures/ by todo 16 — this scenario uses the
-     original path).
+     scenarios/_fixtures/sample.ipynb (suite-owned copy; the original
+     lived in Omni_Pre_Processor/tests/fixtures/ipynb/, suite#502).
   3. To run it for real: fix the extractor (or run in an env where the
      issue is absent), export OPP_IPYNB_OK=1, and re-run.  The steps
      drive the real OPP CLI with --target-format md.  If the steps go
@@ -32,7 +31,7 @@ instructions: |
 steps:
   - name: Extract IPYNB to Markdown via the real OPP CLI
     kind: cli
-    command: opp Omni_Pre_Processor/tests/fixtures/ipynb/sample.ipynb --target-format md --output-dir $OMNI_TMPDIR/omni_val/opp-ipynb -v
+    command: opp scenarios/_fixtures/sample.ipynb --target-format md --output-dir $OMNI_TMPDIR/omni_val/opp-ipynb -v
     expect:
       exit_code: 0
       stderr_has: ["[INFO] Generated:"]

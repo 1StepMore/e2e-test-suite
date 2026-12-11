@@ -23,7 +23,6 @@ steps:
     kind: python
     command: |-
       import asyncio, json, os, sys
-      sys.path.insert(0, "Omni_Pre_Processor/src")
       BASE = "$OMNI_TMPDIR/omni-chain-mcp"
       os.makedirs(BASE, exist_ok=True)
       from docx import Document
@@ -56,13 +55,12 @@ steps:
     command: |-
       import asyncio, json, os, shutil, sys
       BASE = "$OMNI_TMPDIR/omni-chain-mcp"
-      sys.path.insert(0, "Omni_Localizer/src")
       md = open(os.path.join(BASE, "extracted.md"), encoding="utf-8").read()
       hop1 = json.load(open(os.path.join(BASE, "hop1.json")))
       assert len(md) == hop1["md_len"], "hop1->hop2 handoff lost bytes: %d != %d" % (len(md), hop1["md_len"])
       cfg = os.path.join(BASE, "default.yaml")
       if not os.path.exists(cfg):
-          shutil.copy("Omni_Localizer/config/default.yaml", cfg)
+          shutil.copy("scenarios/_fixtures/ol_config_hermetic.yaml", cfg)
       from ol_mcp.tools import TranslateInput, translate_md_text
       r = asyncio.run(translate_md_text(params=TranslateInput(content=md, source_lang="en", target_lang="zh", config_path=cfg)))
       payload = json.loads(r) if isinstance(r, str) else r
@@ -83,7 +81,6 @@ steps:
     command: |-
       import json, os, sys
       BASE = "$OMNI_TMPDIR/omni-chain-mcp"
-      sys.path.insert(0, "Omni_Re_Formatter/src")
       out = open(os.path.join(BASE, "translated.md"), encoding="utf-8").read()
       hop2 = json.load(open(os.path.join(BASE, "hop2.json")))
       assert len(out) == hop2["out_len"], "hop2->hop3 handoff lost bytes: %d != %d" % (len(out), hop2["out_len"])

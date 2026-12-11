@@ -45,7 +45,8 @@ steps:
       import os, sys, json, re, time, pathlib
       BASE = pathlib.Path("$OMNI_TMPDIR/omni_val/trace-pipeline-correlation-id")
       BASE.mkdir(parents=True, exist_ok=True)
-      SUITE = "/mnt/d/贯维/Omni_Suite"
+      # Derive suite root (runner executes from repo root; suite#502 removed hardcoded path).
+      SUITE = os.getcwd()
       os.environ.update({
           "OMNI_TRACING_ENABLED": "1",
           "OMNI_TRACES_DIR": str(BASE / "traces"),
@@ -57,11 +58,9 @@ steps:
           "OL_MCP_ALLOWED_DIRS": str(BASE),
       })
       os.environ.pop("MCP_SHARED_SECRET", None)
-      cfg = pathlib.Path(SUITE) / "Omni_Localizer" / "config" / "test_universal.yaml"
+      cfg = pathlib.Path(SUITE) / "scenarios" / "_fixtures" / "ol_config_hermetic.yaml"
       if cfg.exists():
           os.environ["OL_CONFIG_PATH"] = str(cfg)
-      for d in ("Omni_Pre_Processor/src", "Omni_Localizer/src", "Omni_Re_Formatter/src"):
-          sys.path.insert(0, str(pathlib.Path(SUITE) / d))
 
       from docx import Document
       src = BASE / "src.docx"

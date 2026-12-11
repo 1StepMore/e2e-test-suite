@@ -27,7 +27,7 @@ instructions: |
 steps:
   - name: Extract the .url shortcut to Markdown via the real OPP CLI
     kind: cli
-    command: opp Omni_Pre_Processor/batch_test/phase8_media/short.url --target-format md --output-dir $OMNI_TMPDIR/omni_val/opp-youtube -v
+    command: opp scenarios/_fixtures/short.url --target-format md --output-dir $OMNI_TMPDIR/omni_val/opp-youtube -v
     expect:
       exit_code: 0
       stderr_has: ["[INFO] Generated:"]

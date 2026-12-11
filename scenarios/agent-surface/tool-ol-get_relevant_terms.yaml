@@ -16,7 +16,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import GetRelevantTermsInput, get_relevant_terms
       r = asyncio.run(get_relevant_terms(params=GetRelevantTermsInput(text="use the API endpoint", glossary={"API endpoint": {"translation": "API 端点"}})))
       print(r)
@@ -31,7 +30,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import get_relevant_terms
       r = asyncio.run(get_relevant_terms(params={'content': 'x'}))
       print(r)

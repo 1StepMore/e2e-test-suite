@@ -43,7 +43,6 @@ steps:
       import json
       import sys
 
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_md.repair.level1 import level1_regex_clean
 
       payload = "Meridian Robotics 是一家全球制造商。"
@@ -78,7 +77,6 @@ steps:
       import json
       import sys
 
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_xliff.repair.level1 import level1_regex_clean
 
       payload = "翻译后的目标文本已经就绪。"

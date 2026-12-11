@@ -17,7 +17,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, os, sys
-      sys.path.insert(0, "Omni_Pre_Processor/src")
       FIXT = "$OMNI_TMPDIR/omni-opp-agent-surface"
       os.makedirs(FIXT, exist_ok=True)
       from docx import Document
@@ -46,7 +45,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Pre_Processor/src")
       from opp.mcp.config import load_config
       from opp.mcp.common import _init_server
       _init_server(load_config())

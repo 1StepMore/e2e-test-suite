@@ -33,7 +33,6 @@ steps:
     kind: python
     command: |
       import asyncio, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import LoadGlossaryInput, load_glossary
       r = asyncio.run(load_glossary(params=LoadGlossaryInput(path="/nonexistent/glossary.json")))
       print(r)
@@ -55,7 +54,6 @@ steps:
       import asyncio, os, sys
       for _k in ("MCP_ALLOWED_DIRECTORIES", "OL_MCP_ALLOWED_DIRS", "OL_ALLOWED_DIRECTORIES"):
           os.environ.pop(_k, None)
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import LoadGlossaryInput, load_glossary
       r = asyncio.run(load_glossary(params=LoadGlossaryInput(path="$OMNI_TMPDIR/glossary.json")))
       print(r)
