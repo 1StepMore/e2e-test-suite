@@ -19,7 +19,27 @@ import json
 import time
 from pathlib import Path
 
-SUITE_ROOT = Path(__file__).resolve().parents[3]
+import pytest
+
+_MEMBER_REPO = {
+    "opp": "Omni_Pre_Processor (OPP)",
+    "ol_mcp": "Omni_Localizer (OL)",
+    "orf": "Omni_Re_Formatter (ORF)",
+}
+
+
+def _installed_module_path(module: str) -> Path:
+    """Resolve a member module to the file shipped by the installed release."""
+    spec = importlib.util.find_spec(module)
+    if spec is None or spec.origin is None:
+        repo = _MEMBER_REPO.get(module.split(".")[0], module.split(".")[0])
+        pytest.skip(
+            f"{repo}: module {module!r} is not shipped by the installed PyPI "
+            "release; the suite has consumed pinned releases only since #502 and "
+            "has no member source tree; restore once a release that ships the "
+            "module is installed."
+        )
+    return Path(spec.origin)
 
 
 def _reset_otel_tracer_provider() -> None:
@@ -73,7 +93,7 @@ class TestOPPSpanEmission:
         monkeypatch.setenv("OMNI_TRACES_DIR", str(tmp_path))
         mod = _load_tracing_module(
             "opp_mcp_tracing_under_test",
-            SUITE_ROOT / "Omni_Pre_Processor" / "src" / "opp" / "mcp" / "tracing.py",
+            _installed_module_path("opp.mcp.tracing"),
         )
         assert mod.is_enabled() is False
         with mod.start_call_tool_span("extract_document", {}) as span:
@@ -85,7 +105,7 @@ class TestOPPSpanEmission:
         monkeypatch.setenv("OMNI_TRACES_DIR", str(tmp_path))
         mod = _load_tracing_module(
             "opp_mcp_tracing_under_test",
-            SUITE_ROOT / "Omni_Pre_Processor" / "src" / "opp" / "mcp" / "tracing.py",
+            _installed_module_path("opp.mcp.tracing"),
         )
         assert mod.is_enabled() is True
         with mod.start_call_tool_span("extract_document", {"file_path": "/x.docx"}) as span:
@@ -107,7 +127,7 @@ class TestOPPSpanEmission:
         monkeypatch.setenv("OMNI_TRACES_DIR", str(tmp_path))
         mod = _load_tracing_module(
             "opp_mcp_tracing_under_test",
-            SUITE_ROOT / "Omni_Pre_Processor" / "src" / "opp" / "mcp" / "tracing.py",
+            _installed_module_path("opp.mcp.tracing"),
         )
         with mod.start_call_tool_span("nope", {}) as span:
             mod.set_span_status(span, "error", error_code="OPP_UNKNOWN_TOOL")
@@ -127,7 +147,7 @@ class TestOLSpanEmission:
         monkeypatch.setenv("OMNI_TEST_FAKE_LLM", "1")
         mod = _load_tracing_module(
             "ol_mcp_tracing_under_test",
-            SUITE_ROOT / "Omni_Localizer" / "src" / "ol_mcp" / "tracing.py",
+            _installed_module_path("ol_mcp.tracing"),
         )
         assert mod.is_enabled() is False
         with mod.start_call_tool_span("translate_md_text", {}) as span:
@@ -139,7 +159,7 @@ class TestOLSpanEmission:
         monkeypatch.setenv("OMNI_TEST_FAKE_LLM", "1")
         mod = _load_tracing_module(
             "ol_mcp_tracing_under_test",
-            SUITE_ROOT / "Omni_Localizer" / "src" / "ol_mcp" / "tracing.py",
+            _installed_module_path("ol_mcp.tracing"),
         )
         with mod.start_call_tool_span("translate_md_text", {"content": "hi"}) as span:
             mod.set_span_status(span, "success", duration_ms=8.0)
@@ -159,7 +179,7 @@ class TestORFSpanEmission:
         monkeypatch.setenv("OMNI_TRACES_DIR", str(tmp_path))
         mod = _load_tracing_module(
             "orf_mcp_tracing_under_test",
-            SUITE_ROOT / "Omni_Re_Formatter" / "src" / "orf" / "mcp" / "tracing.py",
+            _installed_module_path("orf.mcp.tracing"),
         )
         assert mod.is_enabled() is False
         with mod.start_call_tool_span("apply_md", {}) as span:
@@ -170,7 +190,7 @@ class TestORFSpanEmission:
         monkeypatch.setenv("OMNI_TRACES_DIR", str(tmp_path))
         mod = _load_tracing_module(
             "orf_mcp_tracing_under_test",
-            SUITE_ROOT / "Omni_Re_Formatter" / "src" / "orf" / "mcp" / "tracing.py",
+            _installed_module_path("orf.mcp.tracing"),
         )
         with mod.start_call_tool_span("apply_md", {"input_md": "/x.md"}) as span:
             mod.set_span_status(span, "success", duration_ms=4.0)
@@ -194,7 +214,7 @@ class TestTraceDoesNotCorruptStdIO:
         monkeypatch.setenv("OMNI_TRACES_DIR", str(tmp_path))
         mod = _load_tracing_module(
             "opp_mcp_tracing_under_test",
-            SUITE_ROOT / "Omni_Pre_Processor" / "src" / "opp" / "mcp" / "tracing.py",
+            _installed_module_path("opp.mcp.tracing"),
         )
         with mod.start_call_tool_span("extract_document", {}) as span:
             mod.set_span_status(span, "success", duration_ms=1.0)

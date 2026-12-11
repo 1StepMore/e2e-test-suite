@@ -177,9 +177,10 @@ class TestStructlogJsonPath:
         import io
 
         import structlog
-        from ol_logging.core import _NamedPrintLoggerFactory
+        from ol_logging.core import _get_named_logger_types
         from ol_logging.formatters import _build_final_renderer, _build_processors
 
+        _, _NamedPrintLoggerFactory = _get_named_logger_types()
         sink = io.StringIO()
         structlog.configure(
             processors=_build_processors() + [_build_final_renderer()],
@@ -208,14 +209,14 @@ class TestStructlogJsonPath:
         import io
 
         import structlog
-        from orf.logging import _build_final_renderer, _build_processors, _NamedPrintLoggerFactory
+        from orf.logging import _build_final_renderer, _build_logger_factory, _build_processors
 
         sink = io.StringIO()
         structlog.configure(
             processors=_build_processors() + [_build_final_renderer()],
             wrapper_class=structlog.make_filtering_bound_logger(20),
             context_class=dict,
-            logger_factory=_NamedPrintLoggerFactory(file=sink),
+            logger_factory=_build_logger_factory(file=sink),
             cache_logger_on_first_use=True,
         )
         structlog.contextvars.bind_contextvars(request_id="orf-struct-rid")
