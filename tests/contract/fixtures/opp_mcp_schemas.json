@@ -4,6 +4,7 @@
     "inputSchema": {
       "properties": {
         "auth_token": {
+          "description": "Shared-secret auth token; must match MCP_SHARED_SECRET when that env var is set.",
           "type": "string"
         },
         "file_paths": {
@@ -39,10 +40,12 @@
         },
         "source_lang": {
           "default": "zh",
+          "description": "Source language code recorded in generated XLIFF; default is 'zh'. Only relevant when output_formats includes 'xlf'.",
           "type": "string"
         },
         "target_lang": {
           "default": "en",
+          "description": "Target language code recorded in generated XLIFF; default is 'en'. Only relevant when output_formats includes 'xlf'.",
           "type": "string"
         }
       },
@@ -58,6 +61,7 @@
     "inputSchema": {
       "properties": {
         "auth_token": {
+          "description": "Shared-secret auth token; must match MCP_SHARED_SECRET when that env var is set.",
           "type": "string"
         },
         "file_path": {
@@ -148,16 +152,20 @@
     "inputSchema": {
       "properties": {
         "auth_token": {
+          "description": "Shared-secret auth token; must match MCP_SHARED_SECRET when that env var is set.",
           "type": "string"
         },
         "embed_images": {
           "default": true,
+          "description": "When true (default), embed images as base64 data URIs in the Markdown; when false, write them as separate image files.",
           "type": "boolean"
         },
         "file_path": {
+          "description": "Absolute path to the source document to convert to Markdown.",
           "type": "string"
         },
         "output_path": {
+          "description": "Optional path for the generated Markdown file; defaults to '<input_stem>_generated.md' next to the input file.",
           "type": "string"
         },
         "style_mapping": {
@@ -180,21 +188,25 @@
     "inputSchema": {
       "properties": {
         "auth_token": {
+          "description": "Shared-secret auth token; must match MCP_SHARED_SECRET when that env var is set.",
           "type": "string"
         },
         "file_path": {
+          "description": "Absolute path to the source document to convert to XLIFF.",
           "type": "string"
         },
         "output_path": {
-          "description": "Optional output XLIFF path.",
+          "description": "Optional output XLIFF path; defaults to '<input_stem>_generated.xlf' next to the input file.",
           "type": "string"
         },
         "source_lang": {
           "default": "zh",
+          "description": "Source language code recorded in the XLIFF; default is 'zh'.",
           "type": "string"
         },
         "target_lang": {
           "default": "en",
+          "description": "Target language code recorded in the XLIFF; default is 'en'.",
           "type": "string"
         }
       },
@@ -210,6 +222,7 @@
     "inputSchema": {
       "properties": {
         "auth_token": {
+          "description": "Shared-secret auth token; must match MCP_SHARED_SECRET when that env var is set.",
           "type": "string"
         }
       },
@@ -222,6 +235,7 @@
     "inputSchema": {
       "properties": {
         "auth_token": {
+          "description": "Shared-secret auth token; must match MCP_SHARED_SECRET when that env var is set.",
           "type": "string"
         }
       },
@@ -234,16 +248,20 @@
     "inputSchema": {
       "properties": {
         "auth_token": {
+          "description": "Shared-secret auth token; must match MCP_SHARED_SECRET when that env var is set.",
           "type": "string"
         },
         "base_name": {
           "default": "document",
+          "description": "Base name for the skeleton ZIP (default 'document'); the file is written as '<base_name>.skeleton.zip'.",
           "type": "string"
         },
         "file_path": {
+          "description": "Absolute path to the source DOCX/PPTX document to extract the skeleton from.",
           "type": "string"
         },
         "output_dir": {
+          "description": "Directory to write the skeleton ZIP into; defaults to the input file's directory.",
           "type": "string"
         }
       },
@@ -259,6 +277,7 @@
     "inputSchema": {
       "properties": {
         "auth_token": {
+          "description": "Shared-secret auth token; must match MCP_SHARED_SECRET when that env var is set.",
           "type": "string"
         },
         "file_path": {

@@ -56,18 +56,33 @@ ENV = {
 # Current versions (auto-detected from pyproject.toml)
 # ---------------------------------------------------------------------------
 
-def _read_version(module_dir: str) -> str:
+def _read_version(module_dir: str, dist_name: str) -> str:
+    """Return the installed distribution version.
+
+    suite#502 (decoupling): the suite consumes OPP/OL/ORF as pinned PyPI
+    releases, so there is no ``Omni_*/pyproject.toml`` in the workspace any
+    more. Read the version from the installed distribution metadata instead —
+    that is the version the pipeline actually runs. Fall back to a source-tree
+    pyproject only for dev rooms that still clone the members side by side.
+    """
+    from importlib import metadata as _md
+
+    try:
+        return _md.version(dist_name)
+    except _md.PackageNotFoundError:
+        pass
     toml = SUITE_ROOT / module_dir / "pyproject.toml"
-    for line in toml.read_text().splitlines():
-        if line.startswith("version"):
-            return line.split("=")[1].strip().strip('"')
+    if toml.exists():
+        for line in toml.read_text().splitlines():
+            if line.startswith("version"):
+                return line.split("=")[1].strip().strip('"')
     return "unknown"
 
 
 CURRENT_VERSIONS = {
-    "opp": _read_version("Omni_Pre_Processor"),
-    "ol": _read_version("Omni_Localizer"),
-    "orf": _read_version("Omni_Re_Formatter"),
+    "opp": _read_version("Omni_Pre_Processor", "omni-pre-processor"),
+    "ol": _read_version("Omni_Localizer", "omni-localizer"),
+    "orf": _read_version("Omni_Re_Formatter", "omni-re-formatter"),
 }
 
 

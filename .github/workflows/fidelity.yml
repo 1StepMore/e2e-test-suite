@@ -8,14 +8,11 @@ on:
       - 'test_corpus/real/**'
       - 'test_artifacts/ol/**'
       - 'Makefile'
-      - 'Omni_Localizer/src/ol_mcp/**'
-      - 'Omni_Localizer/src/ol_cli.py'
   pull_request:
     branches: [main, master]
     paths:
       - 'tests/fidelity/**'
       - 'Makefile'
-      - 'Omni_Localizer/src/ol_mcp/**'
   schedule:
     - cron: '0 2 * * 1'
   workflow_dispatch:

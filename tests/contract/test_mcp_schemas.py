@@ -135,6 +135,11 @@ def _server_env(module: str) -> dict[str, str]:
     env["OMNI_TEST_FAKE_PANDOC"] = "1"
     env["OPP_MCP_ALLOWED_DIRS"] = "/tmp"
     env["ORF_MCP_ALLOWED_DIRS"] = "/tmp"
+    # Harness workaround, not a product fix: the published OPP wheel ships no
+    # config/default.yaml and `_find_config()` only resolves it via an editable
+    # layout walk-up, so a site-packages install raises FileNotFoundError before
+    # the MCP handshake. Drop this once Omni_Pre_Processor#200 lands.
+    env["OPP_CONFIG_PATH"] = str(FIXTURES_DIR / "opp_config.yaml")
     src = {"opp": OPP_SRC, "orf": ORF_SRC, "ol": OL_SRC}[module]
     env["PYTHONPATH"] = PYTHONPATH_SEP.join(
         filter(None, [env.get("PYTHONPATH", ""), str(src)])

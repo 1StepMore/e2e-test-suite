@@ -8,12 +8,6 @@ on:
       - 'tests/contract/**'
       - 'tests/contract/fixtures/**'
       - 'scripts/mcp_matrix_verifier.py'
-      - 'Omni_Pre_Processor/src/opp/cli.py'
-      - 'Omni_Pre_Processor/src/opp/mcp/server.py'
-      - 'Omni_Localizer/src/ol_cli.py'
-      - 'Omni_Localizer/src/ol_mcp/**'
-      - 'Omni_Re_Formatter/src/orf/cli.py'
-      - 'Omni_Re_Formatter/src/orf/mcp/**'
       # Self-trigger (e2e#112 follow-up): otherwise editing this file skips this
       # workflow, so the guard test below never runs when it matters.
       - '.github/workflows/contract-tests.yml'
@@ -58,22 +52,20 @@ jobs:
       # be cloned and installed first (e2e#56d; mirrors cli-help-contract
       # below). Without them the test fails with
       # ModuleNotFoundError: No module named 'opp'.
-      - name: Clone 3 sub-repos (parent .gitignore excludes them)
-        run: bash scripts/clone_subrepos.sh
       - name: Setup Python 3.13
         uses: actions/setup-python@v5
         with:
           python-version: '3.13'
       - name: Create .venv_ol symlink (test files hardcode this path)
         run: mkdir -p .venv_ol/bin && ln -sf $(which python) .venv_ol/bin/python
-      - name: Install suite + 3 sub-repos (root-level clones via uv workspace)
+      - name: Install suite (member releases pinned) + in-tree omni_security
         run: |
           # omni_security too: omni_mcp.server (in the declared import surface)
           # imports it, and it is a suite-repo workspace member, not a sub-repo.
           # markdownify = OPP's load-bearing HTML dep (its [web] extra).
           # Without it OPP's HTML extractor silently degrades; see the
           # mcp-matrix job for the full rationale.
-          pip install -e ./omni_security -e ./Omni_Pre_Processor -e "./Omni_Localizer[mcp]" -e ./Omni_Re_Formatter markdownify readability-lxml
+          pip install -e ./omni_security -e ".[dev]" markdownify readability-lxml
       - name: Install root deps + pytest/python-docx (contract doc test)
         run: pip install --upgrade pip pydantic-settings python-multipart cryptography starlette aiohttp pytest pyyaml opentelemetry-api opentelemetry-sdk structlog python-docx
       - name: Run contract documentation tests
@@ -89,19 +81,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
-      - name: Clone 3 sub-repos (parent .gitignore excludes them)
-        run: bash scripts/clone_subrepos.sh
       - name: Setup Python 3.13
         uses: actions/setup-python@v5
         with:
           python-version: '3.13'
       - name: Create .venv_ol symlink (test files hardcode this path)
         run: mkdir -p .venv_ol/bin && ln -sf $(which python) .venv_ol/bin/python
-      - name: Install suite + 3 sub-repos (root-level clones via uv workspace)
+      - name: Install suite (member releases pinned) + in-tree omni_security
         run: |
           # markdownify: OPP's load-bearing HTML dep. Rationale in the
           # mcp-matrix job (e2e#148).
-          pip install -e ./Omni_Pre_Processor -e "./Omni_Localizer[mcp]" -e ./Omni_Re_Formatter markdownify readability-lxml
+          pip install -e ./omni_security -e ".[dev]" markdownify readability-lxml
       - name: Install root deps
         run: pip install --upgrade pip pydantic-settings python-multipart cryptography starlette aiohttp pytest pyyaml opentelemetry-api opentelemetry-sdk structlog
       - name: Run CLI contract tests (collect)
@@ -137,19 +127,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
-      - name: Clone 3 sub-repos (parent .gitignore excludes them)
-        run: bash scripts/clone_subrepos.sh
       - name: Setup Python 3.13
         uses: actions/setup-python@v5
         with:
           python-version: '3.13'
       - name: Create .venv_ol symlink (test files hardcode this path)
         run: mkdir -p .venv_ol/bin && ln -sf $(which python) .venv_ol/bin/python
-      - name: Install suite + 3 sub-repos (root-level clones via uv workspace)
+      - name: Install suite (member releases pinned) + in-tree omni_security
         run: |
           # markdownify: OPP's load-bearing HTML dep. Rationale in the
           # mcp-matrix job (e2e#148).
-          pip install -e ./Omni_Pre_Processor -e "./Omni_Localizer[mcp]" -e ./Omni_Re_Formatter markdownify readability-lxml
+          pip install -e ./omni_security -e ".[dev]" markdownify readability-lxml
       - name: Install root deps
         run: pip install --upgrade pip pydantic-settings python-multipart cryptography starlette aiohttp pytest pyyaml opentelemetry-api opentelemetry-sdk structlog
       - name: Run MCP schema contract tests (collect)
@@ -191,15 +179,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
-      - name: Clone 3 sub-repos (parent .gitignore excludes them)
-        run: bash scripts/clone_subrepos.sh
       - name: Setup Python 3.13
         uses: actions/setup-python@v5
         with:
           python-version: '3.13'
       - name: Create .venv_ol symlink (test files hardcode this path)
         run: mkdir -p .venv_ol/bin && ln -sf $(which python) .venv_ol/bin/python
-      - name: Install suite + 3 sub-repos (root-level clones via uv workspace)
+      - name: Install suite (member releases pinned) + in-tree omni_security
         run: |
           # markdownify is OPP's load-bearing HTML dep and is NOT optional here.
           # Without it OPP's HTML extractor silently concatenates text nodes,
@@ -220,7 +206,7 @@ jobs:
           # cells pass anyway, and readability stays covered where it still does
           # the work -- authored web-page HTML.
           # docling stays out: heavy, and OPP degrades cleanly without it.
-          pip install -e ./Omni_Pre_Processor -e "./Omni_Localizer[mcp]" -e ./Omni_Re_Formatter markdownify readability-lxml
+          pip install -e ./omni_security -e ".[dev]" markdownify readability-lxml
       - name: Install root deps
         run: pip install --upgrade pip pydantic-settings python-multipart cryptography starlette aiohttp pytest pyyaml opentelemetry-api opentelemetry-sdk structlog
       - name: 'Run MCP matrix (XLIFF: ${{ matrix.xliff_format }})'

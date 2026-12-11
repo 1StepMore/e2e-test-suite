@@ -34,9 +34,6 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Clone 3 sub-repos (parent .gitignore excludes them)
-        run: bash scripts/clone_subrepos.sh
-
       - name: Setup Python 3.13
         uses: actions/setup-python@v5
         with:
@@ -102,7 +99,7 @@ jobs:
       - name: Upgrade vulnerable transitive deps (CVE remediation)
         run: uv pip install --system --upgrade pip pydantic-settings python-multipart cryptography starlette aiohttp
 
-      - name: Install 3 sub-repos as editable packages (versions constrained to uv.lock)
+      - name: Install suite (member releases pinned) + in-tree omni_security
         run: |
           # The editable installs re-resolve each sub-repo's dependency tree; with no
           # constraint they ignore uv.lock and silently upgrade packages — measured
@@ -113,7 +110,7 @@ jobs:
           uv export --locked --all-packages --no-hashes --format requirements-txt \
             | grep -v '^-e ' > /tmp/lock-constraints.txt
           uv pip install --python .venv/bin/python \
-            -e ./Omni_Pre_Processor -e "./Omni_Localizer[mcp]" -e ./Omni_Re_Formatter \
+            -e ./omni_security -e ".[dev]" \
             -c /tmp/lock-constraints.txt
 
       - name: Scan tracked configs for hardcoded secrets (Phase A2 regression)
@@ -271,9 +268,6 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Clone 3 sub-repos (parent .gitignore excludes them)
-        run: bash scripts/clone_subrepos.sh
-
       - name: Setup Python 3.13
         uses: actions/setup-python@v5
         with:
@@ -303,7 +297,7 @@ jobs:
       - name: uv sync
         run: uv sync --locked
 
-      - name: Install 3 sub-repos as editable packages (versions constrained to uv.lock)
+      - name: Install suite (member releases pinned) + in-tree omni_security
         run: |
           # Without this, none of the sub-repos' own declared dependencies are
           # installed and every OPP CLI call dies at import: the nightly job
@@ -315,7 +309,7 @@ jobs:
           uv export --locked --all-packages --no-hashes --format requirements-txt \
             | grep -v '^-e ' > /tmp/lock-constraints.txt
           uv pip install --python .venv/bin/python \
-            -e ./Omni_Pre_Processor -e "./Omni_Localizer[mcp]" -e ./Omni_Re_Formatter \
+            -e ./omni_security -e ".[dev]" \
             -c /tmp/lock-constraints.txt
 
       - name: Install test deps

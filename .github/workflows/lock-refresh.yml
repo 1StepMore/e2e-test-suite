@@ -31,9 +31,6 @@ jobs:
         with:
           version: "0.13.10"
 
-      - name: Clone module repos into the workspace
-        run: bash scripts/clone_subrepos.sh
-
       - name: Check whether uv.lock is current
         id: check
         run: |

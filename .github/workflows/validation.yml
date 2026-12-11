@@ -58,9 +58,6 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Clone 3 sub-repos (parent .gitignore excludes them)
-        run: bash scripts/clone_subrepos.sh
-
       - name: Setup Python 3.13
         uses: actions/setup-python@v5
         with:
@@ -130,15 +127,16 @@ jobs:
       - name: Ensure .venv/bin/python exists (uv creates python3, not python)
         run: cd .venv/bin && [ ! -e python ] && [ -e python3 ] && ln -s python3 python; cd -
 
-      - name: Install 3 sub-repos as editable packages (versions constrained to uv.lock)
+      - name: Install suite (member releases pinned) + in-tree omni_security
         run: |
-          # Editable installs re-resolve sub-repo deps and upgrade past uv.lock
+          # Member releases are pinned in pyproject.toml; the export below keeps every
+          # transitive dep at its locked version so nothing drifts past uv.lock.
           # (typer 0.24.2->0.27.2, click 8.4.1->8.5.0, litellm 1.89.2->1.102.0),
           # desynchronising the CLI --help fixtures from the runtime (e2e#58).
           uv export --locked --all-packages --no-hashes --format requirements-txt \
             | grep -v '^-e ' > /tmp/lock-constraints.txt
           uv pip install --python .venv/bin/python \
-            -e ./Omni_Pre_Processor -e "./Omni_Localizer[mcp]" -e ./Omni_Re_Formatter \
+            -e ./omni_security -e ".[dev]" \
             -c /tmp/lock-constraints.txt
 
       # ------------------------------------------------------------------
@@ -259,9 +257,6 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Clone 3 sub-repos (parent .gitignore excludes them)
-        run: bash scripts/clone_subrepos.sh
-
       - name: Setup Python 3.13
         uses: actions/setup-python@v5
         with:
@@ -308,15 +303,16 @@ jobs:
       - name: Ensure .venv/bin/python exists (uv creates python3, not python)
         run: cd .venv/bin && [ ! -e python ] && [ -e python3 ] && ln -s python3 python; cd -
 
-      - name: Install 3 sub-repos as editable packages (versions constrained to uv.lock)
+      - name: Install suite (member releases pinned) + in-tree omni_security
         run: |
-          # Editable installs re-resolve sub-repo deps and upgrade past uv.lock
+          # Member releases are pinned in pyproject.toml; the export below keeps every
+          # transitive dep at its locked version so nothing drifts past uv.lock.
           # (typer 0.24.2->0.27.2, click 8.4.1->8.5.0, litellm 1.89.2->1.102.0),
           # desynchronising the CLI --help fixtures from the runtime (e2e#58).
           uv export --locked --all-packages --no-hashes --format requirements-txt \
             | grep -v '^-e ' > /tmp/lock-constraints.txt
           uv pip install --python .venv/bin/python \
-            -e ./Omni_Pre_Processor -e "./Omni_Localizer[mcp]" -e ./Omni_Re_Formatter \
+            -e ./omni_security -e ".[dev]" \
             -c /tmp/lock-constraints.txt
 
       - name: Configure OL configs (concurrency=1 for --config and OL_CONFIG_PATH targets)

@@ -16,9 +16,6 @@ on:
       - 'omni_suite/*'
       - 'VERSION'
       - 'pyproject.toml'
-      - 'Omni_Pre_Processor/pyproject.toml'
-      - 'Omni_Localizer/pyproject.toml'
-      - 'Omni_Re_Formatter/pyproject.toml'
       - 'Makefile'
       - '.github/workflows/hardening-tests.yml'
   pull_request:
@@ -36,9 +33,6 @@ on:
       - 'omni_suite/*'
       - 'VERSION'
       - 'pyproject.toml'
-      - 'Omni_Pre_Processor/pyproject.toml'
-      - 'Omni_Localizer/pyproject.toml'
-      - 'Omni_Re_Formatter/pyproject.toml'
       - 'Makefile'
       - '.github/workflows/hardening-tests.yml'
   workflow_dispatch:
@@ -59,9 +53,6 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Clone 3 sub-repos (parent .gitignore excludes them; conftest needs their src/)
-        run: bash scripts/clone_subrepos.sh
-
       - name: Setup Python 3.13
         uses: actions/setup-python@v5
         with:
@@ -76,10 +67,11 @@ jobs:
           # pytest-timeout + reportlab are declared in the root pyproject dev
           # extra since suite#335 — this line stays as the CI fallback; keep
           # it in sync with the manifest (single truth).
-          # OL is installed so test_ol_graceful_degradation's subprocess
-          # (`python -m ol_cli`) can import typer + the full runtime.
+          # The suite's pinned `omni-localizer==0.7.1` release is what makes
+          # test_ol_graceful_degradation's subprocess (`python -m ol_cli`) able
+          # to import typer + the full runtime — no source tree, no clone.
           pip install pytest pyyaml python-docx python-pptx reportlab pytest-timeout typer
-          pip install -e ./Omni_Localizer
+          pip install -e ./omni_security -e ".[dev]"
 
       - name: Run hardening regression tests
         run: |

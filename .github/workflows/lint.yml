@@ -67,27 +67,20 @@ jobs:
           python-version: "3.13"
 
       # ── Setup pattern replicated from contract-tests.yml (lines 52-63) ─────
-      - name: Clone 3 sub-repos (parent .gitignore excludes them)
-        run: bash scripts/clone_subrepos.sh
-
       - name: Create .venv_ol symlink (pre-commit smoke hook hardcodes this path)
         run: mkdir -p .venv_ol/bin && ln -sf $(which python) .venv_ol/bin/python
 
-      - name: Install suite + 3 sub-repos (root-level clones via uv workspace)
+      - name: Install suite (member releases pinned) + in-tree omni_security
         run: |
-          pip install -e ./Omni_Pre_Processor -e "./Omni_Localizer[mcp]" -e ./Omni_Re_Formatter
+          pip install -e ./omni_security -e ".[dev]"
 
-      # omni_security is the FOURTH path-policy copy (the orchestrator imports
-      # it). It is tracked in-tree, not cloned, and is NOT in the uv-workspace
-      # install set above -- so without this, `import omni_security` resolves to
-      # the top-level `omni_security/` directory as an implicit namespace package
-      # and the parity step dies with "cannot import name 'BLOCKED_EXTENSIONS'
-      # from 'omni_security' (unknown location)". Masked until now: the
-      # changed-file scoping no-ops the parity gate unless a PR touches the
-      # policy surface. tests/contract/test_workflow_self_containment.py only
-      # covers the MCP-matrix job, not this one.
-      - name: Install omni_security (4th path-policy copy)
-        run: pip install -e ./omni_security
+      # omni_security is installed explicitly (first, in the same command) even
+      # though it is listed in [project].dependencies: it is tracked in-tree and
+      # is not on PyPI, so a bare `pip install -e ".[dev]"` would try to resolve
+      # it from the index. Without it `import omni_security` falls back to the
+      # top-level directory as an implicit namespace package and the parity step
+      # dies with "cannot import name 'BLOCKED_EXTENSIONS' from 'omni_security'
+      # (unknown location)".
 
       - name: Install root deps
         run: pip install --upgrade pip pydantic-settings python-multipart cryptography starlette aiohttp pytest pyyaml opentelemetry-api opentelemetry-sdk structlog

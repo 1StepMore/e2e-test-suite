@@ -17,7 +17,7 @@ dependencies = [
     # uv workspace lock-step, no clone-into-worktree. The compatibility table
     # lives in COMPATIBILITY.md and must be bumped with these three lines.
     "omni-pre-processor==0.10.0",
-    "omni-localizer==0.7.1",
+    "omni-localizer==0.7.2",
     "omni-re-formatter==0.5.0",
 ]
 
@@ -44,6 +44,12 @@ dev = [
     # CI install lines stay only as annotated fallbacks.
     "pytest-timeout>=2.1.0",
     "reportlab>=4.2.0",
+    # Declared explicitly (2026-12-11, suite#502): `tests/contract/test_mcp_io_contract.py`
+    # and several `tests/security/*` modules are async and use `pytest.mark.asyncio`.
+    # It used to arrive transitively from a member repo's `dev` extra; now that the
+    # suite consumes pinned PyPI releases instead of source trees, nothing pulls it
+    # in and collection dies with "'asyncio' not found in `markers` configuration".
+    "pytest-asyncio>=0.24.0",
 ]
 
 [project.scripts]

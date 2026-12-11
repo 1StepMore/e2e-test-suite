@@ -25,7 +25,7 @@ The suite is a **pure consumer** of the three member repos: they are installed a
 ```toml
 # pyproject.toml -> [project].dependencies
 "omni-pre-processor==0.10.0",
-"omni-localizer==0.7.1",
+"omni-localizer==0.7.2",
 "omni-re-formatter==0.5.0",
 ```
 
