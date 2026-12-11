@@ -200,10 +200,12 @@ AVAILABILITY = {
 KNOWN_ENV_DEPENDENCIES: dict[str, tuple[str, str]] = {
     "pandoc": ("binary", "scripts/install_md2pptx.sh / check_deps.sh"),
     "md2pptx": ("binary", "scripts/install_md2pptx.sh"),
-    # suite#502: member repos are PyPI packages; dependency source is their release.
-    "weasyprint": ("pip", "omni-re-formatter (PyPI release)"),
-    "aspose_email": ("pip", "omni-re-formatter (PyPI release)"),
-    "extract_msg": ("pip", "omni-pre-processor (PyPI release)"),
+    # suite#502: member repos are PyPI packages, so their declarations live in the
+# installed release metadata, not in a source tree. "dist:<name>" tells the
+# probe-consistency test to read importlib.metadata.requires("<name>").
+    "weasyprint": ("pip", "dist:omni-re-formatter"),
+    "aspose_email": ("pip", "dist:omni-re-formatter"),
+    "extract_msg": ("pip", "dist:omni-pre-processor"),
     "nbformat": ("pip", "pyproject.toml"),
 }
 
