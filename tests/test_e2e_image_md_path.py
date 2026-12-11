@@ -25,18 +25,20 @@ SUITE_ROOT = Path(__file__).resolve().parents[1]
 # ── helpers ──────────────────────────────────────────────────────────────
 
 def _build_env() -> dict[str, str]:
-    """Build environment with PYTHONPATH and FAKE_LLM/FAKE_PANDOC seams."""
+    """Build environment with FAKE_LLM/FAKE_PANDOC seams.
+
+    suite#502 removed the member source trees: every component now resolves
+    from its installed pinned release, so there is no PYTHONPATH shimming.
+    Point OL at the suite-owned config explicitly so the run does not depend
+    on whatever ``config/local.yaml`` happens to sit in the working dir.
+    """
     env = os.environ.copy()
     env["OMNI_TEST_FAKE_LLM"] = "1"
     env["OMNI_TEST_FAKE_PANDOC"] = "1"
-    # Ensure all three component src dirs are importable
-    _paths = [
-        str(SUITE_ROOT / "Omni_Pre_Processor" / "src"),
-        str(SUITE_ROOT / "Omni_Localizer" / "src"),
-        str(SUITE_ROOT / "Omni_Re_Formatter" / "src"),
-    ]
-    _existing = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = ":".join(_paths + ([_existing] if _existing else []))
+    env["OL_CONFIG_PATH"] = str(SUITE_ROOT / "config" / "default.yaml")
+    _opp_cfg = SUITE_ROOT / "tests" / "contract" / "fixtures" / "opp_config.yaml"
+    if _opp_cfg.exists():
+        env.setdefault("OPP_CONFIG_PATH", str(_opp_cfg))
     return env
 
 
@@ -88,7 +90,7 @@ class TestImagesJsonForwarding:
                 "--images-json", str(src_json),
             ],
             capture_output=True, text=True, env=env,
-            cwd=str(SUITE_ROOT / "Omni_Localizer"),
+            cwd=str(SUITE_ROOT),
             timeout=60,
         )
         assert result.returncode == 0, f"OL failed: {result.stderr[:500]}"
@@ -118,7 +120,7 @@ class TestImagesJsonForwarding:
                 "-o", str(out_dir),
             ],
             capture_output=True, text=True, env=env,
-            cwd=str(SUITE_ROOT / "Omni_Localizer"),
+            cwd=str(SUITE_ROOT),
             timeout=60,
         )
         assert result.returncode == 0, f"OL failed: {result.stderr[:500]}"
@@ -148,7 +150,7 @@ class TestImagesJsonForwarding:
                 "-o", str(out_dir),
             ],
             capture_output=True, text=True, env=env,
-            cwd=str(SUITE_ROOT / "Omni_Localizer"),
+            cwd=str(SUITE_ROOT),
             timeout=60,
         )
         assert result.returncode == 0, f"OL failed: {result.stderr[:500]}"
@@ -173,7 +175,7 @@ class TestImagesJsonForwarding:
                 "-o", str(out_dir),
             ],
             capture_output=True, text=True, env=env,
-            cwd=str(SUITE_ROOT / "Omni_Localizer"),
+            cwd=str(SUITE_ROOT),
             timeout=60,
         )
         assert result.returncode == 0, f"OL failed: {result.stderr[:500]}"
@@ -233,7 +235,7 @@ class TestFullPipelineImages:
                 "--output-dir", str(opp_out),
             ],
             capture_output=True, text=True, env=env,
-            cwd=str(SUITE_ROOT / "Omni_Pre_Processor"),
+            cwd=str(SUITE_ROOT),
             timeout=120,
         )
         assert r1.returncode == 0, f"OPP failed: {r1.stderr[:500]}"
@@ -264,7 +266,7 @@ class TestFullPipelineImages:
 
         r2 = subprocess.run(
             ol_cmd, capture_output=True, text=True, env=env,
-            cwd=str(SUITE_ROOT / "Omni_Localizer"),
+            cwd=str(SUITE_ROOT),
             timeout=120,
         )
         assert r2.returncode == 0, f"OL failed: {r2.stderr[:500]}"
@@ -296,7 +298,7 @@ class TestFullPipelineImages:
                 "--output", str(orf_out),
             ],
             capture_output=True, text=True, env=env,
-            cwd=str(SUITE_ROOT / "Omni_Re_Formatter"),
+            cwd=str(SUITE_ROOT),
             timeout=120,
         )
         assert r3.returncode == 0, f"ORF failed: {r3.stderr[:500]}"
