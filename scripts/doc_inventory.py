@@ -129,7 +129,7 @@ SERVER_MODULE = {
 
 #: OL infra imports are wiring, not tool surface — but the synthetic fixture
 #: in tests/test_doc_inventory.py counts them. Resolution: when the file
-#: carries ``# noqa: E402`` markers (the real repo's tool re-export block),
+#: carries ``noqa: E402`` markers (the real repo's tool re-export block),
 #: only those lines count; otherwise (the test fixture, which has no marker)
 #: every single-line ``from ol_mcp.X import ...`` counts. Both give 21 on
 #: their respective inputs.
@@ -169,7 +169,7 @@ def count_tool_registry(path: Path) -> int:
 
     Single-line ``from ol_mcp.<mod> import a, b`` statements (no
     parenthesized continuation). When the file marks its tool re-export block
-    with ``# noqa: E402`` comments (the real repo), only those lines count;
+    with ``noqa: E402`` comments (the real repo), only those lines count;
     otherwise (the test fixture, which has no marker) every single-line
     import counts. Registry keys are literal ``TOOL_REGISTRY["name"]`` keys.
     """

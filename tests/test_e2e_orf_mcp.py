@@ -13,6 +13,8 @@ import os
 import tempfile
 from unittest.mock import patch
 
+import pytest
+
 # The ORF MCP path validator caches a global instance built from
 # ORF_MCP_ALLOWED_DIRS. Without including pytest's temp root,
 # tmp_path gets rejected before the tool-level patches can run.
@@ -24,8 +26,6 @@ _ORF_ALLOWED_DIRS = [
 if tempfile.gettempdir() not in _ORF_ALLOWED_DIRS:
     _ORF_ALLOWED_DIRS.append(tempfile.gettempdir())
 os.environ["ORF_MCP_ALLOWED_DIRS"] = os.pathsep.join(_ORF_ALLOWED_DIRS)
-
-import pytest
 
 
 @pytest.fixture(autouse=True)
