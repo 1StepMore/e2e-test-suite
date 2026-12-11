@@ -1,6 +1,10 @@
 # v9 卷 —— 五仓组合验收卷（Linux 与 Windows 同卷同格）
 paper: v9
 judgement: 声明过的能力还对不对、打开产物读得到吗
+# AutoInfo 的 digest/report/tutorial/premium/column/magazine 六类产品读的是**已收集的条目库**：
+# 必须在有数据的 checkout 上跑（开发机），在空库的干净房间里只能报 empty-state。
+# presentation 三类不读条目库，可以在干净房间跑。实测两边的读数见 PR 描述。
+data_required_products: ["digest", "report", "tutorial", "premium-briefing", "column", "magazine-digest", "enterprise-briefing"]
 scope: cross-repo composition（每格要么跨仓，要么在平台声明里有一行）
 repos:
   suite: /mnt/d/Hermes-Workspace/01-Projects/e2e-test-suite
