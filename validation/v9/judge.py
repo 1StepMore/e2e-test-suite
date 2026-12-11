@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""v9 卷判读器 —— 对一份结果包输出格数统计与红格清单，exit 0/1。
+
+判据（缺一判红）：
+  · 非 ⛔ 格必须有 cmd.txt / rc.txt / assert.json / artifacts.txt（非空）/ conclusion.txt（非空，且不是 PENDING）
+  · rc 必须与断言一致（断言 PASS 且 rc==0）
+  · ⛔ 格必须有 status.json，且含 quadrant + declared_at + skip_reason（声明内状态，不算红）
+
+用法：
+  python validation/v9/judge.py --results /path/to/results
+退出码：0 全绿；1 有红格。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import yaml
+
+
+def load_cells(manifest: Path) -> list[dict]:
+    man = yaml.safe_load(manifest.read_text(encoding="utf-8"))
+    return man["cells"]
+
+
+def judge_cell(cell: dict, cell_dir: Path) -> tuple[str, str]:
+    """-> (state, reason)；state ∈ green/blocked/red"""
+    cid = cell["id"]
+    if not cell_dir.is_dir():
+        return "red", "没有结果目录（这一格根本没跑）"
+
+    if cell.get("blocked"):
+        st = cell_dir / "status.json"
+        if not st.is_file():
+            return "red", "声明是 ⛔ 但没有 status.json"
+        try:
+            data = json.loads(st.read_text(encoding="utf-8")).get("blocked") or {}
+        except Exception as exc:  # noqa: BLE001
+            return "red", f"status.json 读不了: {exc}"
+        missing = [k for k in ("quadrant", "declared_at", "skip_reason") if not data.get(k)]
+        if missing:
+            return "red", f"⛔ 格缺归属字段: {', '.join(missing)}"
+        return "blocked", f"⛔ {data['quadrant']} @ {data['declared_at']}:{data.get('line','-')}"
+
+    missing = []
+    for name in ("cmd.txt", "rc.txt", "assert.json", "artifacts.txt"):
+        if not (cell_dir / name).is_file():
+            missing.append(name)
+    if missing:
+        return "red", f"缺件: {', '.join(missing)}"
+
+    try:
+        assert_info = json.loads((cell_dir / "assert.json").read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        return "red", f"assert.json 读不了: {exc}"
+
+    # 声明过「依赖来源数据」且产物是空状态 ⇒ 归 数据缺（不是红，也不是通过）
+    detail_txt = str(assert_info.get("detail", ""))
+    declared = cell.get("quadrant_if_empty")
+    if declared and "is_no_data_product" in detail_txt:
+        return "blocked", (f"⛔ {declared}（空状态产品：这一轮没有来源数据）"
+                           f" @ manifest {cell['id']}.quadrant_if_empty")
+
+    arts = (cell_dir / "artifacts.txt").read_text(encoding="utf-8").strip()
+    if not arts:
+        return "red", "产物 0 件（断言说通过也不行：判据是打开产物读得到）"
+
+    if (cell_dir / "conclusion.txt").is_file():
+        concl = (cell_dir / "conclusion.txt").read_text(encoding="utf-8").strip()
+    else:
+        concl = ""
+    if not concl or concl.upper().startswith("PENDING"):
+        return "red", "缺「我读到的是什么」（conclusion.txt 空或仍是 PENDING）"
+
+    rc = (cell_dir / "rc.txt").read_text(encoding="utf-8").strip()
+    if rc != "0":
+        return "red", f"rc={rc}"
+    if not assert_info.get("passed"):
+        return "red", f"断言失败: {detail_txt}"
+    return "green", assert_info.get("detail", "")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--manifest", default=str(Path(__file__).with_name("manifest.yaml")))
+    ap.add_argument("--results", required=True)
+    ap.add_argument("--verbose", "-v", action="store_true")
+    args = ap.parse_args()
+
+    cells = load_cells(Path(args.manifest))
+    root = Path(args.results).resolve()
+    if not root.is_dir():
+        print(f"结果包不存在: {root}", file=sys.stderr)
+        return 2
+
+    green, blocked, reds = [], [], []
+    for cell in cells:
+        state, reason = judge_cell(cell, root / cell["id"])
+        if state == "green":
+            green.append((cell["id"], reason))
+        elif state == "blocked":
+            blocked.append((cell["id"], reason))
+        else:
+            reds.append((cell["id"], reason))
+
+    total = len(cells)
+    print(f"=== v9 判读 · {root} ===")
+    print(f"格数 {total} = 绿 {len(green)} + ⛔ {len(blocked)} + 红 {len(reds)}")
+    print(f"覆盖率(绿/非⛔) {len(green)}/{total - len(blocked)}"
+          + (f" = {100.0 * len(green) / (total - len(blocked)):.0f}%" if total > len(blocked) else ""))
+    if args.verbose:
+        for cid, why in green:
+            print(f"  ✅ {cid}: {why}")
+    for cid, why in blocked:
+        print(f"  ⛔ {cid}: {why}")
+    if reds:
+        print("\n--- 红格清单 ---")
+        for cid, why in reds:
+            print(f"  ❌ {cid}: {why}")
+    else:
+        print("\n红格 0")
+    return 1 if reds else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

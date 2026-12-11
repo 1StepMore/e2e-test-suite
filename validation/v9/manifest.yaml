@@ -1,0 +1,491 @@
+# v9 卷 —— 五仓组合验收卷（Linux 与 Windows 同卷同格）
+paper: v9
+judgement: 声明过的能力还对不对、打开产物读得到吗
+scope: cross-repo composition（每格要么跨仓，要么在平台声明里有一行）
+repos:
+  suite: /mnt/d/Hermes-Workspace/01-Projects/e2e-test-suite
+  autoinfo: /mnt/d/Hermes-Workspace/01-Projects/AutoInfo
+  automedia: /mnt/d/Hermes-Workspace/01-Projects/AutoMedia-repo
+pythons:
+  suite: /mnt/d/Hermes-Workspace/01-Projects/e2e-test-suite/.venv/bin/python
+  autoinfo: /mnt/d/Hermes-Workspace/01-Projects/AutoInfo/.venv/bin/python
+  automedia: python3
+env:
+  OMNI_RATE_LIMIT_RPM: "0"
+  MCP_ALLOWED_DIRECTORIES: "/tmp"
+cells:
+  - id: ai-digest-md-medical
+    repo: "autoinfo"
+    owner: "AutoInfo"
+    runner: "python"
+    entry: "scripts/capability_matrix.py --domains medical-research --only digest:markdown --out {out}"
+    artifact_glob: "outputs/capability-matrix/medical-research/digest-markdown-*"
+    conclusion_prompt: "打开 digest:markdown × medical-research 的产物，一句话说你读到的是什么（主题是否对得上、有没有实体内容）。"
+    llm: "real"
+    quadrant_if_empty: 数据缺
+    assert:
+      json: "{out}/matrix.json"
+      path: "rows[0].reached"
+      equals: "L3"
+  - id: ai-digest-agent-medical
+    repo: "autoinfo"
+    owner: "AutoInfo"
+    runner: "python"
+    entry: "scripts/capability_matrix.py --domains medical-research --only digest:agent --out {out}"
+    artifact_glob: "outputs/capability-matrix/medical-research/digest-agent-*"
+    conclusion_prompt: "打开 digest:agent × medical-research 的产物，一句话说你读到的是什么（主题是否对得上、有没有实体内容）。"
+    llm: "real"
+    quadrant_if_empty: 数据缺
+    assert:
+      json: "{out}/matrix.json"
+      path: "rows[0].reached"
+      equals: "L3"
+  - id: ai-digest-html-lang
+    repo: "autoinfo"
+    owner: "AutoInfo"
+    runner: "python"
+    entry: "scripts/capability_matrix.py --domains language-learning --only digest:html --out {out}"
+    artifact_glob: "outputs/capability-matrix/language-learning/digest-html-*"
+    conclusion_prompt: "打开 digest:html × language-learning 的产物，一句话说你读到的是什么（主题是否对得上、有没有实体内容）。"
+    llm: "real"
+    quadrant_if_empty: 数据缺
+    assert:
+      json: "{out}/matrix.json"
+      path: "rows[0].reached"
+      equals: "L3"
+  - id: ai-digest-json-aicom
+    repo: "autoinfo"
+    owner: "AutoInfo"
+    runner: "python"
+    entry: "scripts/capability_matrix.py --domains ai-commercial --only digest:json --out {out}"
+    artifact_glob: "outputs/capability-matrix/ai-commercial/digest-json-*"
+    conclusion_prompt: "打开 digest:json × ai-commercial 的产物，一句话说你读到的是什么（主题是否对得上、有没有实体内容）。"
+    llm: "real"
+    quadrant_if_empty: 数据缺
+    assert:
+      json: "{out}/matrix.json"
+      path: "rows[0].reached"
+      equals: "L3"
+  - id: ai-report-md-medical
+    repo: "autoinfo"
+    owner: "AutoInfo"
+    runner: "python"
+    entry: "scripts/capability_matrix.py --domains medical-research --only report:markdown --out {out}"
+    artifact_glob: "outputs/capability-matrix/medical-research/report-markdown-*"
+    conclusion_prompt: "打开 report:markdown × medical-research 的产物，一句话说你读到的是什么（主题是否对得上、有没有实体内容）。"
+    llm: "real"
+    quadrant_if_empty: 数据缺
+    assert:
+      json: "{out}/matrix.json"
+      path: "rows[0].reached"
+      equals: "L3"
+  - id: ai-report-agent-lang
+    repo: "autoinfo"
+    owner: "AutoInfo"
+    runner: "python"
+    entry: "scripts/capability_matrix.py --domains language-learning --only report:agent --out {out}"
+    artifact_glob: "outputs/capability-matrix/language-learning/report-agent-*"
+    conclusion_prompt: "打开 report:agent × language-learning 的产物，一句话说你读到的是什么（主题是否对得上、有没有实体内容）。"
+    llm: "real"
+    quadrant_if_empty: 数据缺
+    assert:
+      json: "{out}/matrix.json"
+      path: "rows[0].reached"
+      equals: "L3"
+  - id: ai-tutorial-md-aicom
+    repo: "autoinfo"
+    owner: "AutoInfo"
+    runner: "python"
+    entry: "scripts/capability_matrix.py --domains ai-commercial --only tutorial:markdown --out {out}"
+    artifact_glob: "outputs/capability-matrix/ai-commercial/tutorial-markdown-*"
+    conclusion_prompt: "打开 tutorial:markdown × ai-commercial 的产物，一句话说你读到的是什么（主题是否对得上、有没有实体内容）。"
+    llm: "real"
+    quadrant_if_empty: 数据缺
+    assert:
+      json: "{out}/matrix.json"
+      path: "rows[0].reached"
+      equals: "L3"
+  - id: ai-presentation-html-medical
+    repo: "autoinfo"
+    owner: "AutoInfo"
+    runner: "python"
+    entry: "scripts/capability_matrix.py --domains medical-research --only presentation:html --out {out}"
+    artifact_glob: "outputs/capability-matrix/medical-research/presentation-html-*"
+    conclusion_prompt: "打开 presentation:html × medical-research 的产物，一句话说你读到的是什么（主题是否对得上、有没有实体内容）。"
+    llm: "real"
+    assert:
+      json: "{out}/matrix.json"
+      path: "rows[0].reached"
+      equals: "L3"
+  - id: ai-presentation-agent-lang
+    repo: "autoinfo"
+    owner: "AutoInfo"
+    runner: "python"
+    entry: "scripts/capability_matrix.py --domains language-learning --only presentation:agent --out {out}"
+    artifact_glob: "outputs/capability-matrix/language-learning/presentation-agent-*"
+    conclusion_prompt: "打开 presentation:agent × language-learning 的产物，一句话说你读到的是什么（主题是否对得上、有没有实体内容）。"
+    llm: "real"
+    assert:
+      json: "{out}/matrix.json"
+      path: "rows[0].reached"
+      equals: "L3"
+  - id: ai-premium-md-b2b
+    repo: "autoinfo"
+    owner: "AutoInfo"
+    runner: "python"
+    entry: "scripts/capability_matrix.py --domains b2b --only premium-briefing:markdown --out {out}"
+    artifact_glob: "outputs/capability-matrix/b2b/premium-briefing-markdown-*"
+    conclusion_prompt: "打开 premium-briefing:markdown × b2b 的产物，一句话说你读到的是什么（主题是否对得上、有没有实体内容）。"
+    llm: "real"
+    quadrant_if_empty: 数据缺
+    assert:
+      json: "{out}/matrix.json"
+      path: "rows[0].reached"
+      equals: "L3"
+  - id: ai-column-md-tech
+    repo: "autoinfo"
+    owner: "AutoInfo"
+    runner: "python"
+    entry: "scripts/capability_matrix.py --domains tech-ai-developer --only column:markdown --out {out}"
+    artifact_glob: "outputs/capability-matrix/tech-ai-developer/column-markdown-*"
+    conclusion_prompt: "打开 column:markdown × tech-ai-developer 的产物，一句话说你读到的是什么（主题是否对得上、有没有实体内容）。"
+    llm: "real"
+    quadrant_if_empty: 数据缺
+    assert:
+      json: "{out}/matrix.json"
+      path: "rows[0].reached"
+      equals: "L3"
+  - id: ai-magazine-html-retail
+    repo: "autoinfo"
+    owner: "AutoInfo"
+    runner: "python"
+    entry: "scripts/capability_matrix.py --domains retail --only magazine-digest:html --out {out}"
+    artifact_glob: "outputs/capability-matrix/retail/magazine-digest-html-*"
+    conclusion_prompt: "打开 magazine-digest:html × retail 的产物，一句话说你读到的是什么（主题是否对得上、有没有实体内容）。"
+    llm: "real"
+    quadrant_if_empty: 数据缺
+    assert:
+      json: "{out}/matrix.json"
+      path: "rows[0].reached"
+      equals: "L3"
+  - id: suite-md-docx
+    repo: "suite"
+    owner: "套件(OPP+OL+ORF)"
+    runner: "python"
+    entry: "scripts/format_matrix_verifier.py --subset docx --path-filter md --out-dir {out} --json"
+    artifact_glob: "{out}/**/*"
+    conclusion_prompt: "打开 docx→md 这一组的产物，一句话说转化结果对不对得上原件。"
+    llm: "none"
+    assert:
+      json: "{out}/matrix.json"
+      path: "failed"
+      equals: 0
+      min:
+        path: passed
+        value: 1
+  - id: suite-md-pptx
+    repo: "suite"
+    owner: "套件(OPP+OL+ORF)"
+    runner: "python"
+    entry: "scripts/format_matrix_verifier.py --subset pptx --path-filter md --out-dir {out} --json"
+    artifact_glob: "{out}/**/*"
+    conclusion_prompt: "打开 pptx→md 这一组的产物，一句话说转化结果对不对得上原件。"
+    llm: "none"
+    assert:
+      json: "{out}/matrix.json"
+      path: "failed"
+      equals: 0
+      min:
+        path: passed
+        value: 1
+  - id: suite-md-xlsx
+    repo: "suite"
+    owner: "套件(OPP+OL+ORF)"
+    runner: "python"
+    entry: "scripts/format_matrix_verifier.py --subset xlsx --path-filter md --out-dir {out} --json"
+    artifact_glob: "{out}/**/*"
+    conclusion_prompt: "打开 xlsx→md 这一组的产物，一句话说转化结果对不对得上原件。"
+    llm: "none"
+    assert:
+      json: "{out}/matrix.json"
+      path: "failed"
+      equals: 0
+      min:
+        path: passed
+        value: 1
+  - id: suite-md-html
+    repo: "suite"
+    owner: "套件(OPP+OL+ORF)"
+    runner: "python"
+    entry: "scripts/format_matrix_verifier.py --subset html --path-filter md --out-dir {out} --json"
+    artifact_glob: "{out}/**/*"
+    conclusion_prompt: "打开 html→md 这一组的产物，一句话说转化结果对不对得上原件。"
+    llm: "none"
+    assert:
+      json: "{out}/matrix.json"
+      path: "failed"
+      equals: 0
+      min:
+        path: passed
+        value: 1
+  - id: suite-md-pdf
+    repo: "suite"
+    owner: "套件(OPP+OL+ORF)"
+    runner: "python"
+    entry: "scripts/format_matrix_verifier.py --subset pdf --path-filter md --out-dir {out} --json"
+    artifact_glob: "{out}/**/*"
+    conclusion_prompt: "打开 pdf→md 这一组的产物，一句话说转化结果对不对得上原件。"
+    llm: "none"
+    assert:
+      json: "{out}/matrix.json"
+      path: "failed"
+      equals: 0
+      min:
+        path: passed
+        value: 1
+  - id: suite-md-ipynb
+    repo: "suite"
+    owner: "套件(OPP+OL+ORF)"
+    runner: "python"
+    entry: "scripts/format_matrix_verifier.py --subset ipynb --path-filter md --out-dir {out} --json"
+    artifact_glob: "{out}/**/*"
+    conclusion_prompt: "打开 ipynb→md 这一组的产物，一句话说转化结果对不对得上原件。"
+    llm: "none"
+    assert:
+      json: "{out}/matrix.json"
+      path: "failed"
+      equals: 0
+      min:
+        path: passed
+        value: 1
+  - id: suite-md-epub
+    repo: "suite"
+    owner: "套件(OPP+OL+ORF)"
+    runner: "python"
+    entry: "scripts/format_matrix_verifier.py --subset epub --path-filter md --out-dir {out} --json"
+    artifact_glob: "{out}/**/*"
+    conclusion_prompt: "打开 epub→md 这一组的产物，一句话说转化结果对不对得上原件。"
+    llm: "none"
+    assert:
+      json: "{out}/matrix.json"
+      path: "failed"
+      equals: 0
+      min:
+        path: passed
+        value: 1
+  - id: suite-md-eml
+    repo: "suite"
+    owner: "套件(OPP+OL+ORF)"
+    runner: "python"
+    entry: "scripts/format_matrix_verifier.py --subset eml --path-filter md --out-dir {out} --json"
+    artifact_glob: "{out}/**/*"
+    conclusion_prompt: "打开 eml→md 这一组的产物，一句话说转化结果对不对得上原件。"
+    llm: "none"
+    assert:
+      json: "{out}/matrix.json"
+      path: "failed"
+      equals: 0
+      min:
+        path: passed
+        value: 1
+  - id: suite-md-csv
+    repo: "suite"
+    owner: "套件(OPP+OL+ORF)"
+    runner: "python"
+    entry: "scripts/format_matrix_verifier.py --subset csv --path-filter md --out-dir {out} --json"
+    artifact_glob: "{out}/**/*"
+    conclusion_prompt: "打开 csv→md 这一组的产物，一句话说转化结果对不对得上原件。"
+    llm: "none"
+    assert:
+      json: "{out}/matrix.json"
+      path: "failed"
+      equals: 0
+      min:
+        path: passed
+        value: 1
+  - id: suite-md-json
+    repo: "suite"
+    owner: "套件(OPP+OL+ORF)"
+    runner: "python"
+    entry: "scripts/format_matrix_verifier.py --subset json --path-filter md --out-dir {out} --json"
+    artifact_glob: "{out}/**/*"
+    conclusion_prompt: "打开 json→md 这一组的产物，一句话说转化结果对不对得上原件。"
+    llm: "none"
+    assert:
+      json: "{out}/matrix.json"
+      path: "failed"
+      equals: 0
+      min:
+        path: passed
+        value: 1
+  - id: suite-md-xml
+    repo: "suite"
+    owner: "套件(OPP+OL+ORF)"
+    runner: "python"
+    entry: "scripts/format_matrix_verifier.py --subset xml --path-filter md --out-dir {out} --json"
+    artifact_glob: "{out}/**/*"
+    conclusion_prompt: "打开 xml→md 这一组的产物，一句话说转化结果对不对得上原件。"
+    llm: "none"
+    assert:
+      json: "{out}/matrix.json"
+      path: "failed"
+      equals: 0
+      min:
+        path: passed
+        value: 1
+  - id: suite-xliff-docx
+    repo: "suite"
+    owner: "套件(OPP+OL+ORF)"
+    runner: "python"
+    entry: "scripts/format_matrix_verifier.py --subset docx --path-filter xliff --out-dir {out} --json"
+    artifact_glob: "{out}/**/*"
+    conclusion_prompt: "打开 xliff 产物，一句话说双语对照是否成立、图片在不在。"
+    llm: "real"
+    assert:
+      json: "{out}/matrix.json"
+      path: "failed"
+      equals: 0
+      min:
+        path: passed
+        value: 1
+  - id: suite-xliff-pptx
+    repo: "suite"
+    owner: "套件(OPP+OL+ORF)"
+    runner: "python"
+    entry: "scripts/format_matrix_verifier.py --subset pptx --path-filter xliff --out-dir {out} --json"
+    artifact_glob: "{out}/**/*"
+    conclusion_prompt: "打开 xliff 产物，一句话说双语对照是否成立、图片在不在。"
+    llm: "real"
+    assert:
+      json: "{out}/matrix.json"
+      path: "failed"
+      equals: 0
+      min:
+        path: passed
+        value: 1
+  - id: suite-xliff-html
+    repo: "suite"
+    owner: "套件(OPP+OL+ORF)"
+    runner: "python"
+    entry: "scripts/format_matrix_verifier.py --subset html --path-filter xliff --out-dir {out} --json"
+    artifact_glob: "{out}/**/*"
+    conclusion_prompt: "打开 xliff 产物，一句话说双语对照是否成立、图片在不在。"
+    llm: "real"
+    assert:
+      json: "{out}/matrix.json"
+      path: "failed"
+      equals: 0
+      min:
+        path: passed
+        value: 1
+  - id: combo-docx-md-docx
+    repo: "suite"
+    owner: "套件(组合面)"
+    runner: "python"
+    entry: "scripts/validation/run_validation.py --scenario pipeline-docx-md-docx --tier 2 --step-timeout 900"
+    artifact_glob: "runs/**/pipeline-docx-md-docx/**"
+    conclusion_prompt: "打开这条全链的往返产物，一句话说原文结构有没有丢。"
+    llm: "real"
+    assert:
+      rc: 0
+  - id: combo-xliff-backfill-docx
+    repo: "suite"
+    owner: "套件(组合面)"
+    runner: "python"
+    entry: "scripts/validation/run_validation.py --scenario pipeline-xliff-backfill-docx --tier 2 --step-timeout 900"
+    artifact_glob: "runs/**/pipeline-xliff-backfill-docx/**"
+    conclusion_prompt: "打开 xliff 回填后的 docx，一句话说译文是否真的落进了原格式。"
+    llm: "real"
+    assert:
+      rc: 0
+  - id: am-wechat
+    repo: "automedia"
+    owner: "AutoMedia"
+    runner: "python"
+    entry: "automedia publish --platform wechat"
+    llm: "none"
+    assert:
+      rc: 0
+    blocked:
+      quadrant: "凭据缺"
+      declared_at: "docs/user/platform-capability-matrix.md"
+      line: 24
+      skip_reason: "wechat 需要平台凭据，无凭据长期 ⛔；复发判据见该行 Recurrence 列"
+  - id: am-zhihu
+    repo: "automedia"
+    owner: "AutoMedia"
+    runner: "python"
+    entry: "automedia publish --platform zhihu"
+    llm: "none"
+    assert:
+      rc: 0
+    blocked:
+      quadrant: "凭据缺"
+      declared_at: "docs/user/platform-capability-matrix.md"
+      line: 25
+      skip_reason: "zhihu 需要平台凭据，无凭据长期 ⛔；复发判据见该行 Recurrence 列"
+  - id: am-youtube
+    repo: "automedia"
+    owner: "AutoMedia"
+    runner: "python"
+    entry: "automedia publish --platform youtube"
+    llm: "none"
+    assert:
+      rc: 0
+    blocked:
+      quadrant: "凭据缺"
+      declared_at: "docs/user/platform-capability-matrix.md"
+      line: 26
+      skip_reason: "youtube 需要平台凭据，无凭据长期 ⛔；复发判据见该行 Recurrence 列"
+  - id: am-twitter
+    repo: "automedia"
+    owner: "AutoMedia"
+    runner: "python"
+    entry: "automedia publish --platform twitter"
+    llm: "none"
+    assert:
+      rc: 0
+    blocked:
+      quadrant: "凭据缺"
+      declared_at: "docs/user/platform-capability-matrix.md"
+      line: 27
+      skip_reason: "twitter 需要平台凭据，无凭据长期 ⛔；复发判据见该行 Recurrence 列"
+  - id: am-medium
+    repo: "automedia"
+    owner: "AutoMedia"
+    runner: "python"
+    entry: "automedia publish --platform medium"
+    llm: "none"
+    assert:
+      rc: 0
+    blocked:
+      quadrant: "凭据缺"
+      declared_at: "docs/user/platform-capability-matrix.md"
+      line: 33
+      skip_reason: "medium 需要平台凭据，无凭据长期 ⛔；复发判据见该行 Recurrence 列"
+  - id: am-wordpress
+    repo: "automedia"
+    owner: "AutoMedia"
+    runner: "python"
+    entry: "automedia publish --platform wordpress"
+    llm: "none"
+    assert:
+      rc: 0
+    blocked:
+      quadrant: "凭据缺"
+      declared_at: "docs/user/platform-capability-matrix.md"
+      line: 34
+      skip_reason: "wordpress 需要平台凭据，无凭据长期 ⛔；复发判据见该行 Recurrence 列"
+  - id: llm-real-report-md-medical
+    repo: "autoinfo"
+    owner: "AutoInfo"
+    runner: "python"
+    entry: "scripts/capability_matrix.py --domains medical-research --only report:markdown --out {out}"
+    artifact_glob: "outputs/capability-matrix/medical-research/report-markdown-*"
+    conclusion_prompt: "LLM-REAL 锚点：读产物正文，摘一句真实原文（≥20 字）并说它是否贴合该域。"
+    llm: "real"
+    quadrant_if_empty: 数据缺
+    assert:
+      json: "{out}/matrix.json"
+      path: "rows[0].reached"
+      equals: "L3"
