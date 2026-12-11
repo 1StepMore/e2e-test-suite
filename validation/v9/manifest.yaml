@@ -17,6 +17,15 @@ pythons:
   suite: /mnt/d/Hermes-Workspace/01-Projects/e2e-test-suite/.venv/bin/python
   autoinfo: /mnt/d/Hermes-Workspace/01-Projects/AutoInfo/.venv/bin/python
   automedia: python3
+# 这些变量是本机/上层 shell 泄漏进来的，会把 tier-1 沙箱之外的目录白名单写死，
+# 让组合面 scenario 直接 preflight 失败（PATH_DENIED）。卷自己负责摘掉，保证谁跑都一样。
+env_unset:
+  - PYTHONPATH
+  - PYTHONHOME
+  - ORF_MCP_ALLOWED_DIRS
+  - MCP_OL_OPP_ALLOWED_DIRS
+  - OPP_MCP_ALLOWED_DIRS
+  - MCP_ALLOWED_DIRECTORIES
 env:
   OMNI_RATE_LIMIT_RPM: "0"
   OL_CONFIG_PATH: "{suite}/config/default.yaml"
@@ -24,7 +33,6 @@ env:
   LLM_BASE_URL: "http://127.0.0.1:8787/v1"
   LLM_API_KEY: "free-bridge-local"
   LLM_MODEL: "deepseek-v4.1-flash"
-  MCP_ALLOWED_DIRECTORIES: "/tmp"
 cells:
   - id: ai-digest-md-medical
     repo: "autoinfo"
@@ -463,6 +471,7 @@ cells:
     runner: "python"
     entry: "scripts/validation/run_validation.py --scenario pipeline-docx-md-docx --tier 2 --step-timeout 900"
     artifact_glob: "runs/**/pipeline-docx-md-docx/**"
+    sandbox_copy: ["omni_val/pipeline-docx/**"]
     conclusion_prompt: "打开这条全链的往返产物，一句话说原文结构有没有丢。"
     llm: "real"
     assert:
@@ -473,6 +482,7 @@ cells:
     runner: "python"
     entry: "scripts/validation/run_validation.py --scenario pipeline-xliff-backfill-docx --tier 2 --step-timeout 900"
     artifact_glob: "runs/**/pipeline-xliff-backfill-docx/**"
+    sandbox_copy: ["omni_val/pipeline-xliff-docx/**"]
     conclusion_prompt: "打开 xliff 回填后的 docx，一句话说译文是否真的落进了原格式。"
     llm: "real"
     assert:

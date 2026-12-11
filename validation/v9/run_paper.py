@@ -21,6 +21,8 @@ import glob
 import json
 import os
 import subprocess
+import tempfile
+import shutil
 import sys
 from pathlib import Path
 
@@ -99,6 +101,8 @@ def main() -> int:
     out_root = Path(args.out).resolve()
     out_root.mkdir(parents=True, exist_ok=True)
     env = {k: v for k, v in os.environ.items()}
+    for k in (man.get("env_unset") or []):
+        env.pop(k, None)
     for k, v in (man.get("env") or {}).items():
         try:
             env[k] = str(v).format(**man["repos"])
@@ -151,6 +155,10 @@ def main() -> int:
         cmd = f"{py} {entry}" if cell.get("runner") == "python" else entry
         (cell_dir / "cmd.txt").write_text(cmd + "\n", encoding="utf-8")
 
+        cell_tmp = cell_dir / "tmp"
+        cell_tmp.mkdir(parents=True, exist_ok=True)
+        env["TMPDIR"] = str(cell_tmp)
+
         print(f"[{cid}] 跑: {cmd}")
         try:
             proc = subprocess.run(cmd, shell=True, cwd=repo_root, env=env,
@@ -175,6 +183,22 @@ def main() -> int:
             pat = resolve(pattern, ctx)
             abs_pat = pat if os.path.isabs(pat) else str(repo_root / pat)
             hits = sorted(glob.glob(abs_pat, recursive=True))[:50]
+        # 组合面 scenario 的产物落在 tier-1 沙箱（TMPDIR/omni_val/...），
+        # 必须复制进结果包，否则证据留在 /tmp 里、判读器看不见。
+        for pat_tpl in (cell.get("sandbox_copy") or []):
+            pat = resolve(pat_tpl, {"out": str(art_dir)})
+            if not os.path.isabs(pat):
+                pat = os.path.join(str(cell_tmp), pat)
+            for src in glob.glob(pat, recursive=True):
+                srcp = Path(src)
+                if not srcp.is_file():
+                    continue
+                rel = srcp.relative_to(tempfile.gettempdir())
+                dst = art_dir / "sandbox" / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(srcp, dst)
+                hits.append(str(dst))
+        hits = sorted(set(hits))[:80]
         (cell_dir / "artifacts.txt").write_text("\n".join(hits) + ("\n" if hits else ""), encoding="utf-8")
 
         verdict = evaluate(cell, repo_root, cell_dir, rc, ctx)
