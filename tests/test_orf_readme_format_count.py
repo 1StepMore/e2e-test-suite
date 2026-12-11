@@ -2,12 +2,13 @@
 
 - Check MD backfill claims 16 formats
 - Check XLIFF backfill says ODT (not ODF)
-- Check Project Status version matches v0.4.16
+- Check Project Status version matches the installed ORF release
 """
 
-import pytest
 from importlib.metadata import metadata
 from importlib.metadata import version as _dist_version
+
+import pytest
 
 
 def _orf_readme_text() -> str:

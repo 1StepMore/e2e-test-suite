@@ -5,8 +5,8 @@ Marked with @pytest.mark.benchmark — run with: pytest tests/benchmarks/ -m ben
 """
 
 import os
-import sys
 import subprocess
+import sys
 import time
 from pathlib import Path
 
