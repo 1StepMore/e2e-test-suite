@@ -656,7 +656,7 @@ def _run_md_path(py, env, suite_root, src, cell_dir, inp, outp, t0,
         r2 = subprocess.run(
             [str(py), "-m", "ol_cli", "translate-md", str(md_out),
              "-s", "en", "-t", "zh", "-o", str(ol_dir),
-             "-c", str(suite_root / "scenarios" / "_fixtures" / "ol_config_hermetic.yaml")],
+             "-c", str(suite_root / "tests" / "contract" / "fixtures" / "ol_config_hermetic.yaml")],
             capture_output=True, text=True, env=env,
             cwd=str(suite_root),  # suite#502: no member source tree
             timeout=cell_timeout,
@@ -726,7 +726,7 @@ def _run_xliff_path(py, env, suite_root, src, cell_dir, inp, outp, t0,
         r2 = subprocess.run(
             [str(py), "-m", "ol_cli", "translate-xliff", str(xlf_path),
              "-s", "en", "-t", "zh", "-o", str(ol_dir),
-             "-c", str(suite_root / "scenarios" / "_fixtures" / "ol_config_hermetic.yaml")],
+             "-c", str(suite_root / "tests" / "contract" / "fixtures" / "ol_config_hermetic.yaml")],
             capture_output=True, text=True, env=env,
             cwd=str(suite_root),  # suite#502: no member source tree
             timeout=cell_timeout,
