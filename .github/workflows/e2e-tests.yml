@@ -115,48 +115,23 @@ jobs:
 
       - name: Scan tracked configs for hardcoded secrets (Phase A2 regression)
         run: |
+          # Since #502 the member source trees are not in this workspace (they are
+          # consumed as pinned releases, and each repo scans its own configs), so
+          # point the scan at what this repo actually ships.
           if grep -rn --include="*.yaml" --include="*.yml" --include="*.json" \
               -E "(api_key|apikey|api-key)\s*[:=]\s*['\"]?[a-zA-Z0-9]{20,}" \
-              Omni_Pre_Processor Omni_Localizer Omni_Re_Formatter 2>/dev/null; then
+              . --exclude-dir=.venv --exclude-dir=.venv_ol --exclude-dir=.git \
+              2>/dev/null; then
             echo "::error::Hardcoded secret detected in tracked config (Phase A2 violation)"
             exit 1
           fi
           echo "No hardcoded secrets found."
 
-      - name: Run OPP module tests
-        run: |
-          # pipefail so the step fails when pytest fails (tail always exits 0);
-          # tee keeps the full, untruncated output for the pytest-logs artifact.
-          set -o pipefail
-          .venv_ol/bin/python -m pytest Omni_Pre_Processor/tests/ -m "not nightly" \
-            --tb=short -q --no-header 2>&1 | tee /tmp/opp-tests.log | tail -40
-        env:
-          OMNI_TEST_FAKE_LLM: "1"
-          OMNI_TEST_FAKE_PANDOC: "1"
-          OMNI_SUITE_RUNNING_OPP_TESTS: "1"
-
-      - name: Run OL module tests
-        run: |
-          set -o pipefail
-          .venv_ol/bin/python -m pytest Omni_Localizer/tests/ -m "not nightly" \
-            --tb=short -q --no-header 2>&1 | tee /tmp/ol-tests.log | tail -40
-        env:
-          OMNI_TEST_FAKE_LLM: "1"
-          OMNI_TEST_FAKE_PANDOC: "1"
-
-      - name: Run ORF module tests
-        run: |
-          set -o pipefail
-          .venv_ol/bin/python -m pytest Omni_Re_Formatter/tests/ \
-            --tb=short -q --no-header 2>&1 | tee /tmp/orf-tests.log | tail -40
-        env:
-          OMNI_TEST_FAKE_LLM: "1"
-          # NOT OMNI_TEST_FAKE_PANDOC: ORF's fail-closed guards
-          # (test_apply_md_false_success, ORF#122) put a fake pandoc on PATH and
-          # assert the CLI exits non-zero when it fails. The process-wide stub
-          # turned every conversion into a *success*, so those cases could never
-          # pass on CI and read as product bugs (ORF#136). Real pandoc is
-          # installed above; ORF module tests run against it.
+      # Member-repo unit tests (OPP / OL / ORF) used to run here against cloned
+      # source trees. Since #502 the suite consumes the three repos as pinned
+      # PyPI releases and owns only the *combination* question, so those suites
+      # live with their repos. Removing them is the point of the split — this
+      # job now covers the suite's own e2e surface only.
 
       - name: Run suite-level e2e tests
         run: |
