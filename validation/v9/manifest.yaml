@@ -129,6 +129,31 @@ cells:
       json: "{out}/matrix.json"
       path: "rows[0].reached"
       equals: "L3"
+  # #1068 的验收格：markdown deck 必须带由 KB source_url 生成的 References 尾巴
+  - id: ai-presentation-md-medical
+    repo: autoinfo
+    owner: AutoInfo
+    runner: python
+    entry: "scripts/capability_matrix.py --domains medical-research --only presentation:markdown --out {out}"
+    artifact_glob: "outputs/capability-matrix/medical-research/presentation-markdown-*"
+    conclusion_prompt: "打开 presentation:markdown × medical-research 的产物，一句话说你读到的是什么，并数一下文末 References 里有几条链接。"
+    llm: real
+    assert:
+      json: "{out}/matrix.json"
+      path: "rows[0].reached"
+      equals: "L3"
+  - id: ai-presentation-md-lang
+    repo: autoinfo
+    owner: AutoInfo
+    runner: python
+    entry: "scripts/capability_matrix.py --domains language-learning --only presentation:markdown --out {out}"
+    artifact_glob: "outputs/capability-matrix/language-learning/presentation-markdown-*"
+    conclusion_prompt: "打开 presentation:markdown × language-learning 的产物，一句话说你读到的是什么，并数一下文末 References 里有几条链接。"
+    llm: real
+    assert:
+      json: "{out}/matrix.json"
+      path: "rows[0].reached"
+      equals: "L3"
   - id: ai-presentation-agent-lang
     repo: "autoinfo"
     owner: "AutoInfo"
