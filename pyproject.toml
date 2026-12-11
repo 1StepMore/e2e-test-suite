@@ -12,6 +12,13 @@ dependencies = [
     # `uv sync --locked` must install it (OPP#63).
     "pyyaml>=6.0.0",
     "omni-security",
+    # Member repos are consumed as published releases, pinned exactly. This is
+    # what makes the suite a consumer rather than a host: no source tree, no
+    # uv workspace lock-step, no clone-into-worktree. The compatibility table
+    # lives in COMPATIBILITY.md and must be bumped with these three lines.
+    "omni-pre-processor==0.10.0",
+    "omni-localizer==0.7.1",
+    "omni-re-formatter==0.5.0",
 ]
 
 [project.optional-dependencies]
@@ -52,17 +59,15 @@ build-backend = "hatchling.build"
 packages = ["omni_metrics", "omni_suite", "omni_mcp"]
 
 [tool.uv.workspace]
+# Only the in-repo `omni_security` package is a workspace member. The three
+# member repos (OPP / OL / ORF) are consumed as PUBLISHED releases — see the
+# exact pins in [project].dependencies — so the suite is a pure consumer and
+# no longer locks their source trees together.
 members = [
-    "Omni_Pre_Processor",
-    "Omni_Localizer",
-    "Omni_Re_Formatter",
     "omni_security",
 ]
 
 [tool.uv.sources]
-omni-pre-processor = { path = "Omni_Pre_Processor" }
-omni-localizer = { path = "Omni_Localizer" }
-omni-re-formatter = { path = "Omni_Re_Formatter" }
 omni-security = { workspace = true }
 
 [tool.ruff]

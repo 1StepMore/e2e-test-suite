@@ -17,6 +17,23 @@
 | 0.4.0 | 0.7.1 | 0.9.1 | 0.4.17 | OL v0.7.1 (21 MCP tools, quality gates), OPP v0.9.1 patch, ORF v0.4.17 Foreman/Specialist |
 | 0.5.0 | 0.7.1 | 0.10.0 | 0.5.0 | OPP#80 — per-paragraph table cells: `table_{t}_r{r}_c{c}_para{p}` resname (opt-in via `OPP_TABLE_PARAGRAPH_UNITS`, default off). Contract 1.0 -> 1.1. Bare resname semantics unchanged. |
 
+## Consumption model (since suite 0.5.0 + this decoupling)
+
+The suite is a **pure consumer** of the three member repos: they are installed as
+**pinned published releases** from PyPI, never as source trees.
+
+```toml
+# pyproject.toml -> [project].dependencies
+"omni-pre-processor==0.10.0",
+"omni-localizer==0.7.1",
+"omni-re-formatter==0.5.0",
+```
+
+- `[tool.uv.workspace] members` keeps only the in-repo `omni_security` package.
+- There is no `path = "Omni_*"` source and no editable install of a member repo.
+- Bumping a member means: publish that member, then change the pin here **and**
+  add a row to the table above. The two must move together.
+
 ## How to check installed versions
 
 ```bash
