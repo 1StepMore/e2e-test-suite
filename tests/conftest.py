@@ -44,6 +44,14 @@ _MCP_ALLOWED_DIRS = os.pathsep.join([tempfile.gettempdir(), str(_SUITE_ROOT)])
 for _var in ("ORF_MCP_ALLOWED_DIRS", "OPP_MCP_ALLOWED_DIRS", "OL_MCP_ALLOWED_DIRS"):
     os.environ.setdefault(_var, _MCP_ALLOWED_DIRS)
 
+# OPP's published wheel ships no config/default.yaml and opp.config._find_config
+# raises FileNotFoundError without one (OPP#200, product side). The suite
+# carries a hermetic fixture for exactly this harness gap; default to it so any
+# test that imports/starts the OPP surface works in a member-tree-free room.
+_OPP_CONFIG_FIXTURE = _SUITE_ROOT / "tests" / "contract" / "fixtures" / "opp_config.yaml"
+if _OPP_CONFIG_FIXTURE.is_file():
+    os.environ.setdefault("OPP_CONFIG_PATH", str(_OPP_CONFIG_FIXTURE))
+
 # 2026-06-24: Dummy API keys (same set as Omni_Localizer/tests/conftest.py).
 # FAKE_LLM mode creates _FakeModelPool and ignores these values; config
 # validators only check that the env vars are non-empty. Without these, OL

@@ -238,7 +238,8 @@ def _build_subprocess_env() -> dict[str, str]:
     env.pop("PYTHONPATH", None)
     env.pop("PYTHONHOME", None)
     env["PYTHONPATH"] = os.pathsep.join(src_dirs)
-    env["OPP_CONFIG_PATH"] = str(suite_root / "Omni_Pre_Processor" / "config" / "default.yaml")
+    # OPP#200: suite fixture (member source tree absent in pure-consumer mode, suite#502)
+    env["OPP_CONFIG_PATH"] = str(suite_root / "tests" / "contract" / "fixtures" / "opp_config.yaml")
     env.pop("OMNI_TEST_FAKE_LLM", None)
     env.pop("OMNI_TEST_FAKE_PANDOC", None)
     return env

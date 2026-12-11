@@ -43,12 +43,9 @@ ENV = {
     **os.environ,
     "OMNI_TEST_FAKE_LLM": "1",
     "OMNI_TEST_FAKE_PANDOC": "1",
-    "PYTHONPATH": os.pathsep.join(filter(None, [
-        str(SUITE_ROOT / "src" / "Omni_Pre_Processor" / "src"),
-        str(SUITE_ROOT / "src" / "Omni_Localizer" / "src"),
-        str(SUITE_ROOT / "src" / "Omni_Re_Formatter" / "src"),
-        str(_VENV_SITE_PKGS),
-    ])),
+    # suite#502: the member repos are installed releases, not checked-out
+    # source trees; the venv site-packages is the only import root needed.
+    "PYTHONPATH": os.pathsep.join(filter(None, [str(_VENV_SITE_PKGS)])),
 }
 
 
@@ -112,7 +109,7 @@ def _run_pipeline(tmp_path: Path, source: Path, target_format: str) -> Path:
          "--output-dir", str(opp_out)],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
         env={**ENV, "OPP_ALLOWED_DIRECTORIES": str(tmp_path)},
-        cwd=str(SUITE_ROOT / "Omni_Pre_Processor"), timeout=60,
+        cwd=str(SUITE_ROOT), timeout=60,
     )
     assert r1.returncode == 0, f"OPP failed:\n{_tail(r1.stderr)}"
 
@@ -128,7 +125,7 @@ def _run_pipeline(tmp_path: Path, source: Path, target_format: str) -> Path:
         [PYTHON, "-m", "ol_cli", "translate-md", str(md_file),
          "-s", "en", "-t", "zh", "-o", str(ol_out), "--json"],
         capture_output=True, text=True, encoding="utf-8", errors="replace", env=ENV,
-        cwd=str(SUITE_ROOT / "Omni_Localizer"), timeout=60,
+        cwd=str(SUITE_ROOT), timeout=60,
     )
     assert r2.returncode == 0, f"OL failed:\n{_tail(r2.stderr)}"
 
@@ -143,7 +140,7 @@ def _run_pipeline(tmp_path: Path, source: Path, target_format: str) -> Path:
         [PYTHON, "-m", "orf.cli", "apply-md", str(translated),
          "--target-format", target_format, "--output", str(orf_out), "--json"],
         capture_output=True, text=True, encoding="utf-8", errors="replace", env=ENV,
-        cwd=str(SUITE_ROOT / "Omni_Re_Formatter"), timeout=60,
+        cwd=str(SUITE_ROOT), timeout=60,
     )
     assert r3.returncode == 0, f"ORF failed:\n{_tail(r3.stderr)}"
     assert orf_out.exists(), f"ORF: no output at {orf_out}"

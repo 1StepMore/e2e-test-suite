@@ -142,6 +142,13 @@ def _cell_env(
         env.get("PYTHONPATH", ""),
         str(_venv_site_packages(suite_root)),
     ]))
+    # OPP's wheel ships no config/default.yaml (OPP#200): every OPP CLI/MCP
+    # entry point raises FileNotFoundError without OPP_CONFIG_PATH. The suite
+    # fixture is the harness-side bypass; an operator value wins.
+    if not env.get("OPP_CONFIG_PATH"):
+        opp_fixture = suite_root / "tests" / "contract" / "fixtures" / "opp_config.yaml"
+        if opp_fixture.is_file():
+            env["OPP_CONFIG_PATH"] = str(opp_fixture)
     if cache_dir is not None:
         env["OMNI_CACHE_DIR"] = str(cache_dir)
     return env

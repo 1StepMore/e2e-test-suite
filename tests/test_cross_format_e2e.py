@@ -36,9 +36,9 @@ os.environ["OMNI_TEST_FAKE_PANDOC"] = "1"
 os.environ["OL_CONFIG_PATH"] = str(
     SUITE_ROOT / "Omni_Localizer" / "config" / "test_universal.yaml"
 )
-os.environ["OPP_CONFIG_PATH"] = str(
-    SUITE_ROOT / "Omni_Pre_Processor" / "config" / "default.yaml"
-)
+# OPP#200: suite fixture (member source tree absent in pure-consumer mode, suite#502)
+_OPP_CONFIG = SUITE_ROOT / "tests" / "contract" / "fixtures" / "opp_config.yaml"
+os.environ["OPP_CONFIG_PATH"] = str(_OPP_CONFIG)
 
 # CLI paths — platform-aware (e2e-test-suite#332, mirroring dispatch.py's
 # #321 fix): .venv_ol/bin launchers are Linux ELF on native Windows

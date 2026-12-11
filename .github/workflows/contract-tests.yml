@@ -20,6 +20,12 @@ on:
       - '.github/workflows/contract-tests.yml'
   workflow_dispatch:
 
+# OPP#200: the published wheel ships no config/default.yaml, so every OPP
+# CLI/MCP entry point raises FileNotFoundError without an explicit path. The
+# suite fixture is the harness-side bypass (tests/contract/fixtures).
+env:
+  OPP_CONFIG_PATH: ${{ github.workspace }}/tests/contract/fixtures/opp_config.yaml
+
 jobs:
   workflow-self-containment:
     name: Workflow self-containment (e2e#112)

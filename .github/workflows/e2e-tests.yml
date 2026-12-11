@@ -141,12 +141,16 @@ jobs:
         env:
           OMNI_TEST_FAKE_LLM: "1"
           OMNI_TEST_FAKE_PANDOC: "1"
+          # OPP#200: the wheel ships no config/default.yaml; the suite fixture
+          # is the harness-side bypass so the OPP surface can start.
+          OPP_CONFIG_PATH: ${{ github.workspace }}/tests/contract/fixtures/opp_config.yaml
 
       - name: Run usability verifier (CLI matrix)
         run: .venv_ol/bin/python scripts/verify_usability.py
         env:
           OMNI_TEST_FAKE_LLM: "1"
           OMNI_TEST_FAKE_PANDOC: "1"
+          OPP_CONFIG_PATH: ${{ github.workspace }}/tests/contract/fixtures/opp_config.yaml
           AMD_API_KEY: "sk-dummy"
           ZHIPU_API_KEY: "sk-dummy"
           ORF_MCP_ALLOWED_DIRS: "/tmp:/home/runner/work/Omni_Suite"
@@ -166,6 +170,7 @@ jobs:
         env:
           OMNI_TEST_FAKE_LLM: "1"
           OMNI_TEST_FAKE_PANDOC: "1"
+          OPP_CONFIG_PATH: ${{ github.workspace }}/tests/contract/fixtures/opp_config.yaml
           AMD_API_KEY: "sk-dummy"
           ZHIPU_API_KEY: "sk-dummy"
           ORF_MCP_ALLOWED_DIRS: "/tmp:/home/runner/work/Omni_Suite"
@@ -315,6 +320,7 @@ jobs:
           OMNI_TEST_FAKE_PANDOC: ""
           OMNI_RUN_REAL_LLM: "1"
           OL_CONFIG_PATH: Omni_Localizer/config/local.yaml
+          OPP_CONFIG_PATH: ${{ github.workspace }}/tests/contract/fixtures/opp_config.yaml
           LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || '' }}
           LLM_MODEL:    ${{ secrets.LLM_MODEL || '' }}
           LLM_API_KEY:  ${{ secrets.LLM_API_KEY || '' }}

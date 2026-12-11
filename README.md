@@ -195,7 +195,7 @@ byte-deterministic as of 2026-11-06, `Omni_Re_Formatter` #78):
 | `.url` (YouTube) | OPP auto-detect | MD | W3.1 — `markitdown[youtube-transcription]` |
 | PDF → XLIFF | OPP guard | (blocked) | W3.2 — correctly blocked (case-insensitive guard) |
 
-Dependency notes: [ORF README](Omni_Re_Formatter/README.md) · [OPP README](Omni_Pre_Processor/README.md).
+Dependency notes: `Omni_Re_Formatter/README.md` (ORF) · `Omni_Pre_Processor/README.md` (OPP) — both live in their member repos.
 
 Structure preservation measured against pandoc direct: [Format-fidelity benchmark](benchmarks/format-fidelity/BENCHMARK.md).
 
@@ -265,10 +265,10 @@ OL translation tool, and which ORF backfill tool you should use.
 The extra disk space is negligible, and having both paths available
 means you can switch without re-extracting.
 
-**Related**: Per-repo decision trees in each AGENTS.md for deeper detail:
-- [OPP AGENTS.md](Omni_Pre_Processor/AGENTS.md) — `--target-format` decision tree
-- [OL AGENTS.md](Omni_Localizer/AGENTS.md) — `translate-md` vs `translate-xliff`
-- [ORF AGENTS.md](Omni_Re_Formatter/AGENTS.md) — `apply-md` vs `apply-xliff`
+**Related**: Per-repo decision trees in each member repo's `AGENTS.md` for deeper detail:
+- `Omni_Pre_Processor/AGENTS.md` (OPP) — `--target-format` decision tree
+- `Omni_Localizer/AGENTS.md` (OL) — `translate-md` vs `translate-xliff`
+- `Omni_Re_Formatter/AGENTS.md` (ORF) — `apply-md` vs `apply-xliff`
 
 ---
 

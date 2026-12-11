@@ -81,7 +81,7 @@ omni-suite --version                      # check version
 | **ORF** | Backfill translated content → target format | `orf apply-md <file> --target-format <fmt> -o <out>` | `apply_md`, `apply_xliff`… | `Omni_Re_Formatter/src/` |
 | **Validation** | Agent-agnostic validation — scenario library + standards + director loop | `python scripts/validation/run_validation.py --list` | `translate_file`, `ping`, `list_validation_scenarios`, `run_validation_scenario`; 2 validation-specific | `scripts/validation/` + `omni_mcp/` |
 
-Full MCP server/tool inventory and namespacing (all 41 tools: 37 module + 4 suite): [`docs/agent-pipeline-guide.md`](docs/agent-pipeline-guide.md) — full per-tool parameter signatures live in each module's `docs/API.md` (e.g. [`Omni_Pre_Processor/docs/API.md`](Omni_Pre_Processor/docs/API.md)). Per-module internals: each sub-repo's own `AGENTS.md`.
+Full MCP server/tool inventory and namespacing (all 41 tools: 37 module + 4 suite): [`docs/agent-pipeline-guide.md`](docs/agent-pipeline-guide.md) — full per-tool parameter signatures live in each module's own API docs (e.g. `Omni_Pre_Processor/docs/API.md`, owned by that repo). Per-module internals: each sub-repo's own `AGENTS.md`.
 
 ## Common Tasks
 

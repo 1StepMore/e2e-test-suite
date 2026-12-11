@@ -159,7 +159,8 @@ def _build_subprocess_env(
     )
     env["TRANSFORMERS_OFFLINE"] = "1"
     env["HF_HUB_OFFLINE"] = "1"
-    env["OPP_CONFIG_PATH"] = str(SUITE_ROOT / "Omni_Pre_Processor" / "config" / "default.yaml")
+    # OPP#200: suite fixture (member source tree absent in pure-consumer mode, suite#502)
+    env["OPP_CONFIG_PATH"] = str(SUITE_ROOT / "tests" / "contract" / "fixtures" / "opp_config.yaml")
     if not keep_fake_seams:
         env.pop("OMNI_TEST_FAKE_LLM", None)
         env.pop("OMNI_TEST_FAKE_PANDOC", None)

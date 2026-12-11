@@ -2,20 +2,23 @@
 
 Ensures:
 - VERSION_COMPATIBILITY.md is removed (it duplicated COMPATIBILITY.md and was stale)
-- COMPATIBILITY.md reflects actual sub-repo versions from pyproject.toml
+- COMPATIBILITY.md reflects the versions the suite actually consumes
 - sync_version_docs.py does not reference the deleted file
+
+Suite#502 retired the member source trees; the consumed version is the
+installed PyPI release (pinned in the suite pyproject), so the data source is
+``importlib.metadata`` instead of ``Omni_*/pyproject.toml``. The assertion
+(COMPATIBILITY.md shows the consumed version in its matrix) is unchanged.
 """
+from importlib import metadata
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _read_pyproject_version(pyproject_path: Path) -> str:
-    """Read the version = 'X.Y.Z' line from a pyproject.toml."""
-    for line in pyproject_path.read_text(encoding="utf-8").splitlines():
-        if line.startswith("version"):
-            return line.split("=", 1)[1].strip().strip('"').strip("'")
-    raise ValueError(f"version not found in {pyproject_path}")
+def _installed_version(distribution: str) -> str:
+    """Read the version of the installed member release."""
+    return metadata.version(distribution)
 
 
 class TestP1T4VersionCompatRemoved:
@@ -44,10 +47,8 @@ class TestP1T3VersionSSOT:
     """P1-T3: COMPATIBILITY.md should reflect actual pyproject.toml versions."""
 
     def test_compatibility_md_ol_version_matches_pyproject(self):
-        """COMPATIBILITY.md latest row should show current OL version (0.7.0)."""
-        ol_version = _read_pyproject_version(
-            REPO_ROOT / "Omni_Localizer" / "pyproject.toml"
-        )
+        """COMPATIBILITY.md latest row should show the consumed OL version."""
+        ol_version = _installed_version("omni-localizer")
         compat = REPO_ROOT / "COMPATIBILITY.md"
         content = compat.read_text(encoding="utf-8")
         # The latest Suite row in the compatibility matrix should have the current OL version
@@ -62,10 +63,8 @@ class TestP1T3VersionSSOT:
         )
 
     def test_compatibility_md_opp_version_matches_pyproject(self):
-        """COMPATIBILITY.md latest row should show current OPP version (0.9.1)."""
-        opp_version = _read_pyproject_version(
-            REPO_ROOT / "Omni_Pre_Processor" / "pyproject.toml"
-        )
+        """COMPATIBILITY.md latest row should show the consumed OPP version."""
+        opp_version = _installed_version("omni-pre-processor")
         compat = REPO_ROOT / "COMPATIBILITY.md"
         content = compat.read_text(encoding="utf-8")
         matrix_lines = [
@@ -78,10 +77,8 @@ class TestP1T3VersionSSOT:
         )
 
     def test_compatibility_md_orf_version_matches_pyproject(self):
-        """COMPATIBILITY.md latest row should show current ORF version."""
-        orf_version = _read_pyproject_version(
-            REPO_ROOT / "Omni_Re_Formatter" / "pyproject.toml"
-        )
+        """COMPATIBILITY.md latest row should show the consumed ORF version."""
+        orf_version = _installed_version("omni-re-formatter")
         compat = REPO_ROOT / "COMPATIBILITY.md"
         content = compat.read_text(encoding="utf-8")
         matrix_lines = [
