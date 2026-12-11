@@ -12,6 +12,7 @@ pythons:
   automedia: python3
 env:
   OMNI_RATE_LIMIT_RPM: "0"
+  OL_CONFIG_PATH: "{suite}/config/default.yaml"
   MCP_ALLOWED_DIRECTORIES: "/tmp"
 cells:
   - id: ai-digest-md-medical

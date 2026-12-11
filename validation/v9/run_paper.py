@@ -100,7 +100,10 @@ def main() -> int:
     out_root.mkdir(parents=True, exist_ok=True)
     env = {k: v for k, v in os.environ.items()}
     for k, v in (man.get("env") or {}).items():
-        env.setdefault(k, str(v))
+        try:
+            env[k] = str(v).format(**man["repos"])
+        except (KeyError, IndexError):
+            env[k] = str(v)
 
     if args.home:
         home = Path(args.home)
