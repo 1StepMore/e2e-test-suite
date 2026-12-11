@@ -46,6 +46,12 @@ ENV = {
     # suite#502: the member repos are installed releases, not checked-out
     # source trees; the venv site-packages is the only import root needed.
     "PYTHONPATH": os.pathsep.join(filter(None, [str(_VENV_SITE_PKGS)])),
+    # suite#502: OL no longer finds a config in a member source tree, so state
+    # it explicitly. An inherited OL_CONFIG_PATH still wins, so a dev room can
+    # point the pipeline at its own pool.
+    "OL_CONFIG_PATH": os.environ.get(
+        "OL_CONFIG_PATH", str(SUITE_ROOT / "config" / "default.yaml")
+    ),
 }
 
 
