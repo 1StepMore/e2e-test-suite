@@ -20,7 +20,7 @@ SUITE_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 # ---- Environment (FAKE_LLM placeholder + OL config required by ol CLI) -----
 export OMNI_TEST_FAKE_LLM=1
-export OL_CONFIG_PATH="/mnt/d/贯维/Omni_Suite/Omni_Localizer/config/test_universal.yaml"
+export OL_CONFIG_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/config/test_universal.yaml"
 
 VENV_BIN="$SUITE_ROOT/.venv_ol/bin"
 PY="$VENV_BIN/python"

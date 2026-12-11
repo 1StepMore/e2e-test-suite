@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Fail fast when the LLM pool has been pruned below its fallback floor.
 
-`Omni_Localizer/config/default.yaml` lists, per role, a priority-1 model on one
-provider and a priority-2 model on another. `ol_pool.router.partition_usable_models`
+`config/default.yaml` — the suite-owned copy of OL's production pool config —
+lists, per role, a priority-1 model on one provider and a priority-2 on another.
+`ol_pool.router.partition_usable_models`
 silently drops every model whose provider key is absent from the environment, so
 losing one key does not fail loudly — it leaves the role with a single model and
 no fallback. A provider-side rate limit then becomes a hard failure, and the
@@ -32,7 +33,9 @@ ROLES = ("translation", "judging", "restoration", "profiling")
 
 
 def _load_pool(config_path: Path):
-    sys.path.insert(0, str(SUITE_ROOT / "Omni_Localizer" / "src"))
+    # No sys.path injection: the suite consumes the pinned OL release, so
+    # `ol_config` must resolve to the installed wheel, not to a source tree
+    # that no longer ships alongside the suite (suite#502).
     from ol_config.loader import load_config
     from ol_pool.router import partition_usable_models
 
@@ -67,8 +70,8 @@ def main(argv: list[str] | None = None) -> int:
         "--config",
         type=Path,
         default=None,
-        help="OL pool config. Defaults to $OL_CONFIG_PATH, then the canonical "
-             "Omni_Localizer/config/default.yaml.",
+        help="OL pool config. Defaults to $OL_CONFIG_PATH, then the suite-owned "
+             "config/default.yaml.",
     )
     ap.add_argument(
         "--min-per-role",
@@ -83,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     config_path = args.config or Path(
-        os.environ.get("OL_CONFIG_PATH") or SUITE_ROOT / "Omni_Localizer" / "config" / "default.yaml"
+        os.environ.get("OL_CONFIG_PATH") or SUITE_ROOT / "config" / "default.yaml"
     )
     if not config_path.is_file():
         print(f"LLM pool config not found: {config_path}", file=sys.stderr)

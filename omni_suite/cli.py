@@ -250,7 +250,7 @@ def _run_pipeline(args: list[str]) -> dict[str, Any]:
     ol = _resolve_tool("ol")
     orf = _resolve_tool("orf")
     env = {**os.environ,
-           "OL_CONFIG_PATH": str(suite_root / "Omni_Localizer" / "config" / "test_universal.yaml")}
+           "OL_CONFIG_PATH": str(suite_root / "config" / "test_universal.yaml")}
     if kwargs.get("fake-llm"):
         env["OMNI_TEST_FAKE_LLM"] = "1"
 

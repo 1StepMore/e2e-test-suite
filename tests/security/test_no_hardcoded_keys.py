@@ -7,9 +7,9 @@ catches them at config-load time, but we also want a CI-level
 guard so a future commit can't reintroduce plaintext keys into
 a tracked file.
 
-Tracked files scanned:
-- ``Omni_Localizer/config/default.yaml``
-- ``Omni_Localizer/config/test_universal.yaml``
+Tracked files scanned (all suite-owned since suite#502):
+- ``config/default.yaml``
+- ``config/test_universal.yaml``
 - ``.env.example`` (placeholders only)
 
 ``local.yaml`` is gitignored so it is not checked here. Run
@@ -24,8 +24,8 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 TRACKED_CONFIG_FILES = [
-    REPO_ROOT / "Omni_Localizer" / "config" / "default.yaml",
-    REPO_ROOT / "Omni_Localizer" / "config" / "test_universal.yaml",
+    REPO_ROOT / "config" / "default.yaml",
+    REPO_ROOT / "config" / "test_universal.yaml",
     REPO_ROOT / ".env.example",
 ]
 

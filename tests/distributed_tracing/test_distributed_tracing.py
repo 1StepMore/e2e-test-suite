@@ -105,7 +105,7 @@ def traces_dir(tmp_path, monkeypatch) -> Path:
     monkeypatch.delenv("MCP_SHARED_SECRET", raising=False)
     # Point OL at the test config so FAKE_LLM works in end-to-end tests.
     ol_config = (
-        SUITE_ROOT / "Omni_Localizer" / "config" / "test_universal.yaml"
+        SUITE_ROOT / "config" / "test_universal.yaml"
     )
     if ol_config.exists():
         monkeypatch.setenv("OL_CONFIG_PATH", str(ol_config))

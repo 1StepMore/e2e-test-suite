@@ -41,7 +41,7 @@ def _pipeline_env() -> dict[str, str]:
         **_DUMMY_KEYS,
         "OMNI_TEST_FAKE_LLM": "1",
         "OL_CONFIG_PATH": str(
-            SUITE_ROOT / "Omni_Localizer" / "config" / "test_universal.yaml"
+            SUITE_ROOT / "config" / "test_universal.yaml"
         ),
     }
 
