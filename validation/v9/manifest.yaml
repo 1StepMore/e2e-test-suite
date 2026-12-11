@@ -13,6 +13,10 @@ pythons:
 env:
   OMNI_RATE_LIMIT_RPM: "0"
   OL_CONFIG_PATH: "{suite}/config/default.yaml"
+  # 套件格的 hermetic fixture 用 ${LLM_*} 占位：全指本地免费桥，0 花费
+  LLM_BASE_URL: "http://127.0.0.1:8787/v1"
+  LLM_API_KEY: "free-bridge-local"
+  LLM_MODEL: "deepseek-v4.1-flash"
   MCP_ALLOWED_DIRECTORIES: "/tmp"
 cells:
   - id: ai-digest-md-medical
