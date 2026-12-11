@@ -220,6 +220,9 @@ cells:
       min:
         path: passed
         value: 1
+    quadrant_if_env_missing: 环境缺
+    env_missing_markers: ["pdflatex", "weasyprint not installed", "APITimeoutError"]
+    env_missing_outputs: ["pdf"]
   - id: suite-md-pptx
     repo: "suite"
     owner: "套件(OPP+OL+ORF)"
@@ -235,6 +238,9 @@ cells:
       min:
         path: passed
         value: 1
+    quadrant_if_env_missing: 环境缺
+    env_missing_markers: ["pdflatex", "weasyprint not installed", "APITimeoutError"]
+    env_missing_outputs: ["pdf"]
   - id: suite-md-xlsx
     repo: "suite"
     owner: "套件(OPP+OL+ORF)"
@@ -250,6 +256,9 @@ cells:
       min:
         path: passed
         value: 1
+    quadrant_if_env_missing: 环境缺
+    env_missing_markers: ["pdflatex", "weasyprint not installed", "APITimeoutError"]
+    env_missing_outputs: ["pdf"]
   - id: suite-md-html
     repo: "suite"
     owner: "套件(OPP+OL+ORF)"
@@ -265,6 +274,9 @@ cells:
       min:
         path: passed
         value: 1
+    quadrant_if_env_missing: 环境缺
+    env_missing_markers: ["pdflatex", "weasyprint not installed", "APITimeoutError"]
+    env_missing_outputs: ["pdf"]
   - id: suite-md-pdf
     repo: "suite"
     owner: "套件(OPP+OL+ORF)"
@@ -280,6 +292,9 @@ cells:
       min:
         path: passed
         value: 1
+    quadrant_if_env_missing: 环境缺
+    env_missing_markers: ["pdflatex", "weasyprint not installed", "APITimeoutError"]
+    env_missing_outputs: ["pdf"]
   - id: suite-md-ipynb
     repo: "suite"
     owner: "套件(OPP+OL+ORF)"
@@ -295,6 +310,9 @@ cells:
       min:
         path: passed
         value: 1
+    quadrant_if_env_missing: 环境缺
+    env_missing_markers: ["pdflatex", "weasyprint not installed", "APITimeoutError"]
+    env_missing_outputs: ["pdf"]
   - id: suite-md-epub
     repo: "suite"
     owner: "套件(OPP+OL+ORF)"
@@ -310,6 +328,9 @@ cells:
       min:
         path: passed
         value: 1
+    quadrant_if_env_missing: 环境缺
+    env_missing_markers: ["pdflatex", "weasyprint not installed", "APITimeoutError"]
+    env_missing_outputs: ["pdf"]
   - id: suite-md-eml
     repo: "suite"
     owner: "套件(OPP+OL+ORF)"
@@ -325,6 +346,9 @@ cells:
       min:
         path: passed
         value: 1
+    quadrant_if_env_missing: 环境缺
+    env_missing_markers: ["pdflatex", "weasyprint not installed", "APITimeoutError"]
+    env_missing_outputs: ["pdf"]
   - id: suite-md-csv
     repo: "suite"
     owner: "套件(OPP+OL+ORF)"
@@ -340,6 +364,9 @@ cells:
       min:
         path: passed
         value: 1
+    quadrant_if_env_missing: 环境缺
+    env_missing_markers: ["pdflatex", "weasyprint not installed", "APITimeoutError"]
+    env_missing_outputs: ["pdf"]
   - id: suite-md-json
     repo: "suite"
     owner: "套件(OPP+OL+ORF)"
@@ -355,6 +382,9 @@ cells:
       min:
         path: passed
         value: 1
+    quadrant_if_env_missing: 环境缺
+    env_missing_markers: ["pdflatex", "weasyprint not installed", "APITimeoutError"]
+    env_missing_outputs: ["pdf"]
   - id: suite-md-xml
     repo: "suite"
     owner: "套件(OPP+OL+ORF)"
@@ -370,6 +400,9 @@ cells:
       min:
         path: passed
         value: 1
+    quadrant_if_env_missing: 环境缺
+    env_missing_markers: ["pdflatex", "weasyprint not installed", "APITimeoutError"]
+    env_missing_outputs: ["pdf"]
   - id: suite-xliff-docx
     repo: "suite"
     owner: "套件(OPP+OL+ORF)"
@@ -385,6 +418,9 @@ cells:
       min:
         path: passed
         value: 1
+    quadrant_if_env_missing: 环境缺
+    env_missing_markers: ["pdflatex", "weasyprint not installed", "APITimeoutError"]
+    env_missing_outputs: ["pdf"]
   - id: suite-xliff-pptx
     repo: "suite"
     owner: "套件(OPP+OL+ORF)"
@@ -400,6 +436,9 @@ cells:
       min:
         path: passed
         value: 1
+    quadrant_if_env_missing: 环境缺
+    env_missing_markers: ["pdflatex", "weasyprint not installed", "APITimeoutError"]
+    env_missing_outputs: ["pdf"]
   - id: suite-xliff-html
     repo: "suite"
     owner: "套件(OPP+OL+ORF)"
@@ -415,6 +454,9 @@ cells:
       min:
         path: passed
         value: 1
+    quadrant_if_env_missing: 环境缺
+    env_missing_markers: ["pdflatex", "weasyprint not installed", "APITimeoutError"]
+    env_missing_outputs: ["pdf"]
   - id: combo-docx-md-docx
     repo: "suite"
     owner: "套件(组合面)"

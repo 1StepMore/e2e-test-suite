@@ -63,6 +63,34 @@ def judge_cell(cell: dict, cell_dir: Path) -> tuple[str, str]:
         return "blocked", (f"⛔ {declared}（空状态产品：这一轮没有来源数据）"
                            f" @ manifest {cell['id']}.quadrant_if_empty")
 
+    # 声明过「本机缺某个环境件」⇒ 归 环境缺（不是红）
+    env_markers = cell.get("env_missing_markers") or []
+    env_quadrant = cell.get("quadrant_if_env_missing")
+    if env_quadrant:
+        hay = [detail_txt]
+        for fname in ("stdout.tail", "stderr.tail"):
+            fp = cell_dir / fname
+            if fp.is_file():
+                hay.append(fp.read_text(encoding="utf-8", errors="replace"))
+        haystack = "\n".join(hay)
+        hit = next((m for m in env_markers if m in haystack), None)
+        if hit:
+            return "blocked", (f"⛔ {env_quadrant}（本机缺环境件，指纹: {hit}）"
+                               f" @ manifest {cell['id']}.env_missing_markers")
+
+        # 结构化判据：整格唯一的失败面就是某个已声明的输出格式 ⇒ 环境缺
+        only_outp = cell.get("env_missing_outputs") or []
+        matrix = cell_dir / "artifacts" / "matrix.json"
+        if only_outp and matrix.is_file():
+            try:
+                m = json.loads(matrix.read_text(encoding="utf-8"))
+                bad = {c.get("outp") for c in m.get("cells", []) if c.get("status") == "fail"}
+            except Exception:  # noqa: BLE001
+                bad = set()
+            if bad and bad <= set(only_outp):
+                return "blocked", (f"⛔ {env_quadrant}（唯一失败面是 {sorted(bad)}，本机缺对应引擎）"
+                                   f" @ manifest {cell['id']}.env_missing_outputs")
+
     arts = (cell_dir / "artifacts.txt").read_text(encoding="utf-8").strip()
     if not arts:
         return "red", "产物 0 件（断言说通过也不行：判据是打开产物读得到）"
