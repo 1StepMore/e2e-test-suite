@@ -253,7 +253,7 @@ async def _run_one_cell_mcp(
                 "content": md_content,
                 "source_lang": "en",
                 "target_lang": "zh",
-                "config_path": str(SUITE_ROOT / "scenarios" / "_fixtures" / "ol_config_hermetic.yaml"),
+                "config_path": str(SUITE_ROOT / "tests" / "contract" / "fixtures" / "ol_config_hermetic.yaml"),
             }
             if opp_traceparent:
                 ol_args["traceparent"] = opp_traceparent
@@ -316,7 +316,7 @@ async def _run_one_cell_mcp(
                 "source_lang": "en",
                 "target_lang": "zh",
                 "output_path": str(ol_xlf),
-                "config_path": str(SUITE_ROOT / "scenarios" / "_fixtures" / "ol_config_hermetic.yaml"),
+                "config_path": str(SUITE_ROOT / "tests" / "contract" / "fixtures" / "ol_config_hermetic.yaml"),
             }
             if opp_traceparent:
                 ol_args["traceparent"] = opp_traceparent

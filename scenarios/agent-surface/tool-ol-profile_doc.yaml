@@ -21,7 +21,7 @@ steps:
       FIXT = "$OMNI_TMPDIR/omni-agent-surface"
       os.makedirs(FIXT, exist_ok=True)
       if not os.path.exists(os.path.join(FIXT, "default.yaml")):
-          shutil.copy("scenarios/_fixtures/ol_config_hermetic.yaml", os.path.join(FIXT, "default.yaml"))
+          shutil.copy("tests/contract/fixtures/ol_config_hermetic.yaml", os.path.join(FIXT, "default.yaml"))
       from ol_mcp.tools import ProfileDocInput, profile_doc
       r = asyncio.run(profile_doc(params=ProfileDocInput(content="# Hello World\n\nThis is a test.", source_lang="en", config_path="$OMNI_TMPDIR/omni-agent-surface/default.yaml")))
       print(r)

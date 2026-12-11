@@ -39,7 +39,7 @@ steps:
       if not os.path.exists(os.path.join(FIXT, "warn.md")):
           open(os.path.join(FIXT, "warn.md"), "w").write("# Hi\n<!-- OL_WARN:missing_shields key1 -->\nbody\n")
       if not os.path.exists(os.path.join(FIXT, "default.yaml")):
-          shutil.copy("scenarios/_fixtures/ol_config_hermetic.yaml", os.path.join(FIXT, "default.yaml"))
+          shutil.copy("tests/contract/fixtures/ol_config_hermetic.yaml", os.path.join(FIXT, "default.yaml"))
       print("fixtures provisioned")
     timeout_seconds: 120
     expect:
