@@ -66,3 +66,32 @@ py -3 -m venv .venv; .\.venv\Scripts\pip install -q -e ".[dev]"
 | AutoMedia | 6 | `docs/user/platform-capability-matrix.md` 的 12 个自动发布格（抽 6，全部凭据缺 ⛔） |
 
 基线数字与四分见 `00-Records/dev-assets/portfolio/agent化整改/11-P1基线矩阵v2-20261211.md`。
+
+## 哨兵（回归比对）
+
+两轮结果包对比，**只报新增红** —— 不产「差距清单」、不因为老红格派活：
+
+```bash
+.venv/bin/python validation/v9/sentinel.py diff --prev <上一轮> --curr <本轮>
+# 0 = 没有新增红；1 = 有新增红（该开 issue）
+```
+
+实测（linux-run2 → linux-run3）：
+
+```
+新增红 0 · 转好 4 · 老红 31
+  ✅ ai-presentation-html-medical: green  (上一轮红: 没有结果目录)
+  ✅ ai-presentation-agent-lang:   green
+  ✅ ai-digest-md-medical:         blocked（数据缺）
+  ✅ am-wechat:                    blocked（凭据缺）
+EXIT=0
+```
+
+口径三条：结果包目录名带日期与 sha；命令一律由 `run_paper.py` 跑；产物落 dev-assets 归档根。
+
+## 环境注意
+
+- 套件格需要 `OL_CONFIG_PATH={suite}/config/default.yaml` 与 `OPP_CONFIG_PATH`、`MCP_ALLOWED_DIRECTORIES`；
+  manifest 的 `env` 段已经用 `{suite}` 占位写好，`run_paper.py` 会展开成实际路径。
+- AutoInfo 格需要 LLM：`seed/autoinfo/.autoinfo/config.yaml` 指向本地免费桥 `127.0.0.1:8787`，0 花费。
+- 干净房间用 `--home <空目录>` + `--seed-dir validation/v9/seed`。
