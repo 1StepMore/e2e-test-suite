@@ -271,7 +271,11 @@ def main() -> int:
     from importlib.metadata import version as _dist_version
 
     versions = {key: read_version(path) for key, path in VERSION_SOURCES.items()}
-    versions.update({key: _dist_version(dist) for key, dist in MEMBER_DISTS.items()})
+    for key, dist in MEMBER_DISTS.items():
+        # A caller-supplied source wins, so tests can redirect all four keys;
+        # otherwise the member's installed release is the truth.
+        if key not in versions:
+            versions[key] = _dist_version(dist)
     print(f"Detected versions: {versions}")
 
     replacements = _replacements(versions)
