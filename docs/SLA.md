@@ -33,7 +33,7 @@ significantly slower and are excluded from this SLA until Phase 3.2 is complete.
 
 | Input | Size | Target | Test |
 |-------|------|--------|------|
-| Markdown | small (≤ 5KB) | < 30s (test budget) | `tests/benchmarks/test_translation_throughput.py::TestMDTranslationThroughput::test_translate_small_md` |
+| Markdown | small (≤ 5KB) | < 30s (test budget) | `omni-localizer` 仓 `tests/benchmarks/test_translation_throughput.py::TestMDTranslationThroughput::test_translate_small_md`（2026-12-12 起归 OL 本仓，套件不再持有） |
 | Markdown | large (≥ 50KB) | < 90s (test budget) | `test_translate_large_md` |
 | Markdown | small × 3 consecutive runs | avg < 30s | `test_translate_consecutive_runs` |
 
@@ -47,7 +47,7 @@ rate limits. A separate SLA for real LLM is deferred to Phase 3.2.
 
 | Input | Output | Target | Test |
 |-------|--------|--------|------|
-| Markdown | DOCX (via pandoc) | < 30s | `tests/benchmarks/test_backfill_throughput.py::TestMDBackfillThroughput::test_md_to_docx` |
+| Markdown | DOCX (via pandoc) | < 30s | `omni-re-formatter` 仓 `tests/benchmarks/test_backfill_throughput.py::TestMDBackfillThroughput::test_md_to_docx`（2026-12-12 起归 ORF 本仓） |
 | Markdown | HTML (pure Python) | < 30s | `test_md_to_html` |
 | Markdown | DOCX × 3 consecutive runs | avg < 30s | `test_md_backfill_consecutive_runs` |
 
