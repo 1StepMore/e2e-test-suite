@@ -28,7 +28,7 @@ All paths are relative to the project root `/mnt/d/贯维/Omni_Suite`. Each entr
 | File | Lines | Audience | Purpose | Update Trigger |
 |------|-------|----------|---------|---------------|
 | `CONTEXT.md` | 292 | All agents | Shared glossary / Ubiquitous Language of pipeline terms (OPP/OL/ORF, MD/XLIFF channels, shield/unshield, FAKE_LLM, Foreman/Specialist, etc.) | New pipeline/domain term added or renamed |
-| `README.md` | ~382 | All users | Project overview, pipeline selection strategy, format support matrix, Git submodule notes, environment | Version bumps, pipeline changes, new formats, env changes |
+| `README.md` | ~443 | All users | Project overview, pipeline selection strategy, format support matrix, Git submodule notes, environment | Version bumps, pipeline changes, new formats, env changes |
 | `AGENTS.md` | ~183 | AI Agents | §0 safety & precedence, role routing (`.agents/roles/`), per-module cheat sheet, MCP server/tool inventory pointers, commands, pre-commit hooks, validation loop | MCP tool changes, CLI changes, version bumps, env var changes, new formats, role/expectation changes |
 | `CHANGELOG.md` | ~272 | All devs | Suite-level changelog (Unreleased + released versions) | Every change — always add an entry |
 | `COMPATIBILITY.md` | ~49 | All devs | Suite↔submodule version compatibility matrix | Version bumps of any module |

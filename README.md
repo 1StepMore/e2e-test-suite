@@ -126,6 +126,17 @@ python3 --version   # 必须 >= 3.13
 
 > 如果系统已有 3.13，可直接跳到下一节。
 
+**系统 `python3` 不是 3.13、但机器上装了 3.13 时**（Ubuntu 24.04 常见：`/usr/bin/python3` 是 3.12，
+`python3.13` 单独存在）—— setup 脚本有出口，直接指给它：
+
+```bash
+PYTHON_BIN=/usr/bin/python3.13 bash scripts/setup_dev.sh
+# Windows 原生：powershell 脚本从 PATH 里找 `python` / `py`，所以先把 3.13 放到 PATH 最前
+```
+
+脚本只读 `PYTHON_BIN`（默认 `python3`）建 venv；不设它就会以
+`[ERR] Python >= 3.13 required, found 3.12` 退出（#479）。
+
 ---
 
 ## 快速上手
@@ -138,10 +149,13 @@ python3 --version   # 必须 >= 3.13
 #    （子仓相互独立：已有目录时进入目录 git pull origin main 拉更新即可；
 #     setup_dev 脚本也会自动补齐缺失的子仓——.sh 与 .ps1 两侧同语义，#456/#462）
 
-# 2. 安装（root workspace，Phase C1）
+# 2. 安装（root workspace + 测试依赖 [dev]，Phase C1）
 bash scripts/setup_dev.sh
 
-# 3. 跑测试（pytest）
+# 3. 跑测试（pytest）—— setup 已装 [dev]（pytest / pytest-asyncio / docx /
+#    pptx / pandoc / pymupdf / pandas …），装完即可测；若手工重建 venv，
+#    用 `uv sync --extra dev`，漏掉 --extra dev 会在 collection 阶段报
+#    "No module named …"（#464 / #471）
 source .venv_ol/bin/activate
 pytest tests/observability/ -q   # 61 observability tests
 pytest tests/security/ -q        # 173 security tests（含 path-policy parity 一致性不变量）
