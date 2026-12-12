@@ -155,7 +155,18 @@ def _cell_env(
 
 
 def preflight(python: Path, env: dict[str, str]) -> list[str]:
-    """Return the modules this interpreter cannot import. Empty = usable.
+    """Return the pipeline modules this interpreter cannot import.
+
+    Empty = usable. Only ``REQUIRED_MODULES`` is a hard prerequisite: without
+    OPP/OL/ORF every cell fails, so a broken environment must stop the matrix
+    with one clear error (exit 2 in ``main``) instead of ~195 red cells
+    (e2e#105).
+
+    Optional format dependencies (``weasyprint`` / ``aspose.email`` /
+    ``extract_msg`` / ``nbformat``) are deliberately *not* checked here: they
+    only skip the cells that need them (e2e#499). Treating them as a hard
+    failure made any default venv without the email extras unable to run even
+    ``--subset docx``. ``main`` reports an all-skipped run separately.
 
     Mirrors ``scripts/nightly_gap.py:preflight`` so both matrix entry
     points agree on what "the environment is broken" means.
@@ -174,6 +185,18 @@ def preflight(python: Path, env: dict[str, str]) -> list[str]:
             missing.append(mod)
     return missing
 
+
+#: Importable module behind each pip-kind key in AVAILABILITY. The keys are
+#: matrix labels (``aspose_email``); the values are what
+#: ``python -c "import <mod>"`` must import (``aspose.email``) under the cells'
+#: env. The two are not mechanically related (``extract_msg`` is one module,
+#: not ``extract.msg``), so the mapping is explicit.
+AVAILABILITY_MODULES: dict[str, str] = {
+    "weasyprint": "weasyprint",
+    "aspose_email": "aspose.email",
+    "extract_msg": "extract_msg",
+    "nbformat": "nbformat",
+}
 
 AVAILABILITY = {
     # Pandoc-backed outputs are always runnable *for the matrix*, because
@@ -233,6 +256,51 @@ def _pdf_engine_available() -> bool:
     found``) instead of honest skips.
     """
     return any(AVAILABILITY.get(key, False) for key in PDF_ENGINE_KEYS)
+
+
+def _pip_probe_modules() -> tuple[str, ...]:
+    """Importable modules behind the pip-kind keys, in ledger order."""
+    return tuple(
+        AVAILABILITY_MODULES[key]
+        for key, (kind, _manifest) in KNOWN_ENV_DEPENDENCIES.items()
+        if kind == "pip"
+    )
+
+
+def _probe_import(python: Path, module: str, env: dict[str, str]) -> bool:
+    """True when *python* can import *module* under *env*.
+
+    Same subprocess route as :func:`preflight` on purpose: the answer must be
+    about the interpreter that runs the cells, not about the one that happened
+    to launch this script (e2e#499).
+    """
+    try:
+        result = subprocess.run(
+            [str(python), "-c", f"import {module}"],
+            capture_output=True, text=True, timeout=120, env=env,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0
+
+
+def refresh_availability(python: Path, env: dict[str, str]) -> dict[str, bool]:
+    """Probe every availability key against the interpreter the cells use.
+
+    Pip-kind keys run ``python -c "import <mod>"`` exactly like
+    :func:`preflight`; binary keys stay on PATH via :func:`_which`; ``pandoc``
+    stays unconditionally available because ``_cell_env()`` enables ORF's
+    fake-pandoc seam. Mutates and returns the module-level ``AVAILABILITY`` so
+    ``_check_skip`` keeps its signature (e2e#499).
+    """
+    for key, (kind, _manifest) in KNOWN_ENV_DEPENDENCIES.items():
+        if key == "pandoc":
+            AVAILABILITY[key] = True
+        elif kind == "binary":
+            AVAILABILITY[key] = _which(key)
+        else:
+            AVAILABILITY[key] = _probe_import(python, AVAILABILITY_MODULES[key], env)
+    return AVAILABILITY
 
 
 # Map format names to their availability key in AVAILABILITY.
@@ -397,6 +465,53 @@ class MatrixResult:
             "duration_s": self.total_duration_s,
             "cells": [c.to_dict() for c in self.cells],
         }
+
+
+#: Skip reasons that mean "this interpreter lacks an optional format
+#: dependency", mapped to the module label shown in the summary. Content
+#: guards (no table / cues / JSON payload) are deliberately absent: a cell
+#: skipped for its fixture is not evidence about the environment.
+MISSING_DEP_SKIP_REASONS: dict[str, str] = {
+    "md2pptx CLI not installed": "md2pptx",
+    "pandoc not installed": "pandoc",
+    "pandoc/weasyprint not installed": "weasyprint",
+    "extract-msg not installed": "extract_msg",
+    "aspose-email-foss not installed": "aspose.email",
+    "nbformat not installed": "nbformat",
+}
+
+
+def _missing_dep_skips(result: MatrixResult) -> tuple[int, list[str]]:
+    """(cells skipped for a missing dependency, sorted module labels)."""
+    modules: set[str] = set()
+    count = 0
+    for cell in result.cells:
+        module = MISSING_DEP_SKIP_REASONS.get(cell.skip_reason)
+        if module is not None:
+            count += 1
+            modules.add(module)
+    return count, sorted(modules)
+
+
+def _missing_deps_exit_code(
+    result: MatrixResult, allow_missing_deps: bool = False,
+) -> int:
+    """Exit code after a matrix run, with missing deps handled honestly.
+
+    A missing optional dependency only skips its own cells, so any passing
+    cell keeps the existing verdict. But when *nothing* passed and the skips
+    are all missing-dependency skips, exit 0 would be a fake green: the
+    interpreter could not run the requested cells at all. That is exit 2
+    unless ``--allow-missing-deps`` explicitly accepts the all-skip run.
+    """
+    if result.failed:
+        return 1
+    if result.passed:
+        return 0
+    missing_cells, _modules = _missing_dep_skips(result)
+    if missing_cells and not allow_missing_deps:
+        return 2
+    return 0
 
 
 def _check_skip(inp: str, outp: str, path: str) -> str | None:
@@ -1198,6 +1313,17 @@ def main() -> int:
                         help="Bypass the environment gate (e2e#105). Only useful when you "
                              "deliberately want the per-cell verdicts from an incomplete "
                              "environment, e.g. to inspect which cells skip.")
+    parser.add_argument(
+        "--allow-missing-deps", action="store_true",
+        help="Exit 0 even when every selected cell was skipped for a missing "
+             "optional dependency (default: that run exits 2). Use it when the "
+             "subset you asked for is intentionally dependency-free.",
+    )
+    parser.add_argument(
+        "--python", type=Path, default=None,
+        help="Interpreter the cells run under (default: auto-select .venv_ol/.venv_win). "
+             "Availability is probed against this interpreter.",
+    )
     args = parser.parse_args()
 
     # Re-render path: an interrupted run already paid the cell cost, so
@@ -1223,9 +1349,29 @@ def main() -> int:
     # Environment gate (e2e#105): without it a half-installed venv turns all
     # 195 cells red and sends the nightly loop to debug cells that were never
     # broken. Refuse to emit a matrix, and name the interpreter probed.
-    interpreter = _select_interpreter(suite_root)
+    interpreter = (
+        args.python.resolve() if args.python is not None
+        else _select_interpreter(suite_root)
+    )
     cell_env = _cell_env(suite_root, real_llm=args.real_llm, real_pandoc=args.real_pandoc)
-    missing = [] if args.skip_preflight else preflight(interpreter, cell_env)
+    # Availability must answer for the interpreter the cells run under, not
+    # for whatever launched this script (e2e#499): probing the launcher made a
+    # mismatched run report 15 SKIPs and exit 0.
+    refresh_availability(interpreter, cell_env)
+
+    cells = list(FULL_MATRIX)
+    if args.path_filter == "md":
+        cells = [c for c in cells if c[2] == "md"]
+    elif args.path_filter == "xliff":
+        cells = [c for c in cells if c[2] == "xliff"]
+    if args.subset:
+        wanted = {s.strip() for s in args.subset.split(",") if s.strip()}
+        cells = [c for c in cells if c[0] in wanted]
+
+    missing = (
+        [] if args.skip_preflight
+        else preflight(interpreter, cell_env)
+    )
     print(f"Interpreter: {interpreter}")
     if missing:
         print(
@@ -1249,14 +1395,6 @@ def main() -> int:
 
     result = MatrixResult()
     t0 = time.monotonic()
-    cells = list(FULL_MATRIX)
-    if args.path_filter == "md":
-        cells = [c for c in cells if c[2] == "md"]
-    elif args.path_filter == "xliff":
-        cells = [c for c in cells if c[2] == "xliff"]
-    if args.subset:
-        wanted = {s.strip() for s in args.subset.split(",") if s.strip()}
-        cells = [c for c in cells if c[0] in wanted]
 
     if args.parallel <= 1:
         for inp, outp, path in cells:
@@ -1305,7 +1443,18 @@ def main() -> int:
         json_path.write_text(_render_json(result), encoding="utf-8")
         print(f"\nJSON: {json_path}")
     print(f"\nReport: {md_path}")
-    return 0 if result.failed == 0 else 1
+    missing_cells, missing_modules = _missing_dep_skips(result)
+    module_list = f"  [{', '.join(missing_modules)}]" if missing_modules else ""
+    print(f"Skipped (missing deps): {missing_cells}{module_list}")
+    exit_code = _missing_deps_exit_code(
+        result, allow_missing_deps=args.allow_missing_deps)
+    if exit_code == 2:
+        print(
+            f"No cell could run: interpreter {interpreter} is missing "
+            f"{', '.join(missing_modules)}; re-run with --python <usable python>",
+            file=sys.stderr,
+        )
+    return exit_code
 
 
 if __name__ == "__main__":
