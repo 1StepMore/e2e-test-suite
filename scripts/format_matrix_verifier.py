@@ -185,6 +185,10 @@ AVAILABILITY = {
     "pandoc": True,
     "md2pptx": _which("md2pptx"),
     "weasyprint": _can_import("weasyprint"),
+    # pandoc's PDF writer shells out to a LaTeX engine, so these are the
+    # probes that actually answer "can this machine render a PDF?" (e2e#504).
+    "pdflatex": _which("pdflatex"),
+    "xelatex": _which("xelatex"),
     "aspose_email": _can_import("aspose.email"),
     "extract_msg": _can_import("extract_msg"),
     "nbformat": _can_import("nbformat"),
@@ -201,13 +205,35 @@ KNOWN_ENV_DEPENDENCIES: dict[str, tuple[str, str]] = {
     "pandoc": ("binary", "scripts/install_md2pptx.sh / check_deps.sh"),
     "md2pptx": ("binary", "scripts/install_md2pptx.sh"),
     # suite#502: member repos are PyPI packages, so their declarations live in the
-# installed release metadata, not in a source tree. "dist:<name>" tells the
-# probe-consistency test to read importlib.metadata.requires("<name>").
+    # installed release metadata, not in a source tree. "dist:<name>" tells the
+    # probe-consistency test to read importlib.metadata.requires("<name>").
     "weasyprint": ("pip", "dist:omni-re-formatter"),
+    # #504: pandoc needs a real PDF engine behind it (LaTeX); its presence alone
+    # does not mean a pdf cell can run.
+    "pdflatex": ("binary", "texlive-latex-base (apt) / MiKTeX (Windows)"),
+    "xelatex": ("binary", "texlive-xetex (apt) / MiKTeX (Windows)"),
     "aspose_email": ("pip", "dist:omni-re-formatter"),
     "extract_msg": ("pip", "dist:omni-pre-processor"),
     "nbformat": ("pip", "pyproject.toml"),
 }
+
+
+#: Engines that can actually render a PDF, in ORF's preference order.
+#: ``pandoc`` is deliberately absent: it only orchestrates, and its PDF
+#: writer needs one of these underneath (e2e#504).
+PDF_ENGINE_KEYS = ("weasyprint", "pdflatex", "xelatex")
+
+
+def _pdf_engine_available() -> bool:
+    """True when at least one real PDF engine is usable on this machine.
+
+    WeasyPrint is ORF's pure-Python default; the LaTeX engines are what
+    pandoc's PDF path invokes. Gating on ``pandoc`` alone turned a missing
+    TeX distribution into a row of false-red PDF cells (``'pdflatex' not
+    found``) instead of honest skips.
+    """
+    return any(AVAILABILITY.get(key, False) for key in PDF_ENGINE_KEYS)
+
 
 # Map format names to their availability key in AVAILABILITY.
 # Used by both input and output availability checks in _check_skip().
@@ -294,7 +320,12 @@ SKIP_RULES: list[tuple[str, str, str]] = [
     # re-injector (no md2pptx dependency — xliff2pptx.py has no subprocess).
     ("output", "pptx", "md2pptx CLI not installed"),
     ("output", "docx", "pandoc not installed"),
-    ("output", "pdf", "pandoc/weasyprint not installed"),
+    # PDF needs a real rendering engine, not just pandoc (e2e#504). Keep the
+    # reason copy-pasteable: it is what a reader sees in matrix.md.
+    ("output", "pdf",
+     "no PDF engine (weasyprint/pdflatex/xelatex); install: "
+     "pip install 'omni-re-formatter[weasyprint]' or "
+     "apt-get install texlive-latex-base"),
     ("output", "odt", "pandoc not installed"),
     ("output", "epub", "pandoc not installed"),
     ("output", "rtf", "pandoc not installed"),
@@ -382,8 +413,10 @@ def _check_skip(inp: str, outp: str, path: str) -> str | None:
                 return reason
         elif axis == "output" and fmt == outp:
             if fmt == "pdf":
-                # PDF: skip only if BOTH pandoc AND weasyprint are unavailable
-                if not AVAILABILITY.get("pandoc", False) and not AVAILABILITY.get("weasyprint", False):
+                # PDF: pandoc availability proves nothing here — without a
+                # PDF engine (weasyprint or a LaTeX engine) every PDF cell
+                # would fail with ``'pdflatex' not found`` (e2e#504).
+                if not _pdf_engine_available():
                     return reason
             elif fmt == "pptx" and path != "md":
                 # md2pptx gates the MD path only (see SKIP_RULES comment):
