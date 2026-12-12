@@ -1,0 +1,95 @@
+# Capability → case → command → assertion.
+#
+# Why this file exists (WP4): the suite can say "4 workflows are green" without
+# being able to answer "is *this capability* still verified, and by what?".
+# A workflow name is an implementation detail; a capability is the promise.
+# Each row below is one promise, the case that guards it, the exact command
+# that exercises it, and the assertion that decides pass.
+#
+# Consumed by `scripts/capability_map.py` (runs every case, prints a table and
+# writes JSON) and by `.github/workflows/capability-map.yml` (real run in CI).
+#
+# Rules for adding a row:
+#   - the command must be hermetic: no LLM keys, no network, no browser
+#   - it must be cheap enough to run on every PR (< ~10 min total)
+#   - `min_passed` is a floor, not an exact count: adding tests must not break
+#     the map, silently deleting them must
+#   - `owner` names the repo whose code the capability belongs to, so a failure
+#     points at the right issue tracker
+version: 1
+
+capabilities:
+  - id: cli-help-contract
+    capability: "三份 CLI（opp / ol / orf）的 --help 与冻结快照一致"
+    owner: all
+    cases:
+      - test: tests/contract/test_cli_help.py
+        assert: {min_passed: 3}
+
+  - id: mcp-schema-contract
+    capability: "三份 MCP server 的 tool schema 与 CONTRACT.md 一致"
+    owner: all
+    cases:
+      - test: tests/contract/test_mcp_schemas.py
+        assert: {min_passed: 3}
+
+  - id: mcp-io-contract
+    capability: "MCP tool 的入参/出参形状契约（json round-trip）"
+    owner: all
+    cases:
+      - test: tests/contract/test_mcp_io_contract.py
+        assert: {min_passed: 5}
+
+  - id: md-frontmatter-contract
+    capability: "Markdown frontmatter 的读写语义在三个仓之间一致"
+    owner: omni-pre-processor
+    cases:
+      - test: tests/contract/test_md_frontmatter_contract.py
+        assert: {min_passed: 3}
+
+  - id: recovery-hints-contract
+    capability: "失败时给出的 recovery hint 文案与契约一致（agent 可据此自恢复）"
+    owner: all
+    cases:
+      - test: tests/contract/test_recovery_hints_contract.py
+        assert: {min_passed: 1}
+
+  - id: contract-documentation
+    capability: "CONTRACT.md 覆盖所有已注册的 CLI 子命令与 MCP tool"
+    owner: all
+    cases:
+      - test: tests/contract/test_contract_documentation.py
+        assert: {min_passed: 1}
+
+  - id: exit-code-matrix
+    capability: "错误输入下的退出码矩阵（agent 判成功/失败只靠退出码）"
+    owner: all
+    cases:
+      - test: tests/error_scenarios/test_exit_code_matrix.py
+        # measured 2026-12-12: 16 passed, 1 skipped (the skip is documented in
+        # tests/error_scenarios/test_exit_code_matrix.py:285 — installed OPP
+        # hangs on unknown extensions, so that one assertion is not observable
+        # here). Floor sits at the measured count so losing a case fails loudly.
+        assert: {min_passed: 16}
+
+  - id: fidelity-scorer
+    capability: "译文保真度打分器本身正确（打分器错了，所有保真度断言都是假的）"
+    owner: omni-localizer
+    cases:
+      - test: tests/fidelity/test_fidelity_scorer.py
+        assert: {min_passed: 10}
+
+  - id: format-availability-probe
+    capability: "格式矩阵在探测「本机有没有这个引擎」时不假阳性/假阴性"
+    owner: all
+    cases:
+      - test: tests/test_format_matrix_availability.py
+        # measured 2026-12-12: 14 passed
+        assert: {min_passed: 14}
+
+  - id: zip-disambiguation
+    capability: "docx/xlsx/pptx 这类 zip 容器被正确区分（不看扩展名）"
+    owner: omni-pre-processor
+    cases:
+      - test: tests/test_formats/test_zip_disambiguation.py
+        assert: {min_passed: 3}

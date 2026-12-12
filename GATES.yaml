@@ -511,6 +511,18 @@ ci:
   supersedes: ''
   note: 'suite#453 方案 B：只检测+报；不自动提交 lock（GITHUB_TOKEN 推的分支不触发
     pull_request 事件，自动 PR 会永远合不了）'
+- id: capability-map
+  title: 能力映射表真跑（能力→用例→命令→断言）
+  group: e2e-tests.yml
+  command: scripts/capability_map.py 逐条跑 tests/capability_map.yaml，任一条 capability 失去证据则 exit 1
+  files_scope: pull_request / push / dispatch
+  evidence: execution
+  windows: 'no'
+  wsl: 'no'
+  authoritative_executor: GitHub Actions (ubuntu runner)
+  status: active
+  supersedes: ''
+  note: 'WP4：workflow 名是实现细节，能力才是承诺；新增 job 即拓扑变更，故登记'
 readiness:
 - id: '1.1'
   title: Suite `VERSION` file matches the "Suite" column in `COMPATIBILITY.md` table
