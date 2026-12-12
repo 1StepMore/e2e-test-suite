@@ -47,6 +47,14 @@ WORKFLOW = REPO_ROOT / ".github" / "workflows" / "contract-tests.yml"
 #: How OPP is installed in these workflows (editable, root-level clone).
 OPP_EDITABLE = "-e ./Omni_Pre_Processor"
 
+#: e2e#502 split: the install moved out of `contract-tests.yml` into
+#: `scripts/ci_install_suite.sh`, so the workflow step now reads
+#: ``bash scripts/ci_install_suite.sh --pip markdownify readability-lxml``.
+#: The invariant is unchanged — whatever brings OPP in must carry markdownify
+#: and must not carry docling — so a script invocation counts as an OPP install
+#: step, and the extras passed on that line are what get inspected.
+OPP_INSTALL_VIA_SCRIPT = "ci_install_suite.sh"
+
 #: The load-bearing import. ``html_to_markdown()`` returns raw HTML without it,
 #: the markup is then parsed as if it were Markdown, and the resulting
 #: paragraphs carry their tags.
@@ -69,13 +77,22 @@ FORBIDDEN_HTML_DEPS = ("docling",)
 
 
 def _opp_install_steps() -> list[tuple[str, str]]:
-    """(job, install command) for every step that pip-installs OPP."""
+    """(job, install command) for every step that brings OPP in.
+
+    Two accepted forms: the inline ``pip install ... -e ".[dev]"`` (or the older
+    explicit ``-e ./Omni_Pre_Processor``) and the extracted
+    ``scripts/ci_install_suite.sh`` call. In both, the load-bearing fact is that
+    the step names OPP's HTML deps, so the command line itself is what gets
+    inspected.
+    """
     doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     found = []
     for job_name, job in (doc.get("jobs") or {}).items():
         for step in job.get("steps") or []:
             for line in str(step.get("run", "")).splitlines():
-                if "pip install" in line and OPP_EDITABLE in line:
+                inline = "pip install" in line and OPP_EDITABLE in line
+                via_script = OPP_INSTALL_VIA_SCRIPT in line
+                if inline or via_script:
                     found.append((job_name, line.strip()))
     return found
 

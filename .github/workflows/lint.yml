@@ -75,7 +75,7 @@ jobs:
 
       - name: Install suite + 3 sub-repos (root-level clones via uv workspace)
         run: |
-          pip install -e ./Omni_Pre_Processor -e "./Omni_Localizer[mcp]" -e ./Omni_Re_Formatter
+          bash scripts/ci_install_suite.sh --pip
 
       # omni_security is the FOURTH path-policy copy (the orchestrator imports
       # it). It is tracked in-tree, not cloned, and is NOT in the uv-workspace
