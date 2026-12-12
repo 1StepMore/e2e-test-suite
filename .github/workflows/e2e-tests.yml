@@ -315,3 +315,46 @@ jobs:
           name: pytest-logs-nightly
           path: /tmp/*.log
           if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  # WP4: capability map. Runs every row of tests/capability_map.yaml through
+  # scripts/capability_map.py and fails if any capability loses its evidence.
+  # Lives here (not in its own workflow file) because a brand-new workflow is
+  # fail-closed RED for the governance gate (R-parse: nothing to compare
+  # against), while adding a job to an existing one is a LOW-RISK diff.
+  # ---------------------------------------------------------------------------
+  capability-map:
+    name: Capability map (every promise, real run)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "0.13.10"
+      - name: Create the venv and install pinned releases
+        run: |
+          uv venv .venv
+          bash scripts/ci_install_suite.sh
+      # The contract/error cases invoke `.venv_ol/bin/opp` and friends (legacy
+      # path from the pre-#509 workspace layout). Recreate the two shims the
+      # ci-suite job also creates, or those cases fail on a missing binary
+      # rather than on their assertion.
+      - name: Create legacy shims (.venv_ol, .venv/bin/python)
+        run: |
+          ln -s .venv .venv_ol
+          cd .venv/bin && [ ! -e python ] && [ -e python3 ] && ln -s python3 python; cd -
+      - name: Run every capability case
+        run: .venv/bin/python scripts/capability_map.py --json capability-map.json
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capability-map
+          path: capability-map.json
+          if-no-files-found: warn
