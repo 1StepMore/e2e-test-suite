@@ -18,6 +18,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# OPP#200: the published wheel ships no config/default.yaml, so every OPP CLI and
+# MCP entry point raises FileNotFoundError without an explicit path. This fixture
+# is the harness-side bypass (same one contract-tests.yml sets). Without it the
+# frozen --help / MCP-schema fixtures are compared against an error message
+# instead of real help output, which reads as "output changed" forever.
+env:
+  OPP_CONFIG_PATH: ${{ github.workspace }}/tests/contract/fixtures/opp_config.yaml
+
 jobs:
   # -------------------------------------------------------------------------
   # Job 1: CI-mode test suite (fast, no LLM API keys required).

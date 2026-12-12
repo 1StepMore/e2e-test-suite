@@ -1,0 +1,93 @@
+# Hermetic OL config fixture (suite#502).
+# Replaces the former reference to Omni_Localizer/config/default.yaml, which
+# no longer exists in the suite workspace now that member repos are consumed
+# as installed PyPI packages.
+#
+# LLM segment: no real key is stored. Priority 1 uses ${LLM_*} env-var
+# placeholders (skipped by OL when unset; usable in real-LLM environments that
+# provide them). Priority 2 is a non-routable fake endpoint with a dummy key
+# so the config always parses and has a hermetic shape. Tier-1/hermetic runs
+# set OMNI_TEST_FAKE_LLM=1 so no real LLM call is made.
+project_id: e2e-hermetic
+source_lang: en
+target_lang: zh
+glossary_path: null
+max_xliff_concurrent: 5
+enable_lqa: true
+lqa_threshold: 7.0
+lqa_max_retries: 2
+llm_pool:
+  translation:
+  - provider: openai
+    model: ${LLM_MODEL}
+    api_key: ${LLM_API_KEY}
+    base_url: ${LLM_BASE_URL}
+    timeout: 120.0
+    priority: 1
+    role: translation
+  - provider: openai
+    model: fake-model
+    api_key: "test-not-a-real-key"
+    base_url: http://127.0.0.1:1/v1
+    timeout: 5.0
+    priority: 2
+    role: translation
+  judging:
+  - provider: openai
+    model: ${LLM_MODEL}
+    api_key: ${LLM_API_KEY}
+    base_url: ${LLM_BASE_URL}
+    timeout: 120.0
+    priority: 1
+    role: judging
+  - provider: openai
+    model: fake-model
+    api_key: "test-not-a-real-key"
+    base_url: http://127.0.0.1:1/v1
+    timeout: 5.0
+    priority: 2
+    role: judging
+  restoration:
+  - provider: openai
+    model: ${LLM_MODEL}
+    api_key: ${LLM_API_KEY}
+    base_url: ${LLM_BASE_URL}
+    timeout: 120.0
+    priority: 1
+    role: restoration
+  - provider: openai
+    model: fake-model
+    api_key: "test-not-a-real-key"
+    base_url: http://127.0.0.1:1/v1
+    timeout: 5.0
+    priority: 2
+    role: restoration
+  profiling:
+  - provider: openai
+    model: ${LLM_MODEL}
+    api_key: ${LLM_API_KEY}
+    base_url: ${LLM_BASE_URL}
+    timeout: 120.0
+    priority: 1
+    role: profiling
+  - provider: openai
+    model: fake-model
+    api_key: "test-not-a-real-key"
+    base_url: http://127.0.0.1:1/v1
+    timeout: 5.0
+    priority: 2
+    role: profiling
+
+quality_gates:
+  inline_tags: true
+  terminology: true
+  source_script_check: true
+  protocol_artifact_check: true
+  invented_token_check: true
+  length_ratio:
+    enabled: true
+    min: 0.5
+    max: 2.0
+  locale:
+    enabled: true
+    target_locale: en-US

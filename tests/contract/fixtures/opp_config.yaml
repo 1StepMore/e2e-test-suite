@@ -1,0 +1,16 @@
+# Minimal OPP config for the MCP contract harness.
+#
+# Why this file exists: the published `omni-pre-processor` wheel ships no
+# `config/default.yaml`, and `opp.config._find_config()` only walks up from
+# `__file__` in an *editable* layout — a site-packages install finds nothing.
+# So `python -m opp.mcp.server` dies before the MCP handshake and the schema /
+# IO contract tests can't see any tools.
+#
+# This is a HARNESS workaround, not a product fix. Delete it (and the
+# OPP_CONFIG_PATH wiring in test_mcp_schemas.py / test_mcp_io_contract.py)
+# once Omni_Pre_Processor#200 lands and the wheel carries its own default.
+#
+# Values mirror `opp.config.OPPConfig._default_config()`.
+
+pdf: simple
+html: simple
