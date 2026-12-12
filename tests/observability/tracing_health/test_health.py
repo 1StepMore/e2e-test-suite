@@ -23,6 +23,26 @@ import pytest
 
 SUITE_ROOT = Path(__file__).resolve().parents[3]
 
+_MEMBER_REPO = {
+    "opp": "Omni_Pre_Processor (OPP)",
+    "ol_mcp": "Omni_Localizer (OL)",
+    "orf": "Omni_Re_Formatter (ORF)",
+}
+
+
+def _installed_module_path(module: str) -> Path:
+    """Resolve a member module to the file shipped by the installed release."""
+    spec = importlib.util.find_spec(module)
+    if spec is None or spec.origin is None:
+        repo = _MEMBER_REPO.get(module.split(".")[0], module.split(".")[0])
+        pytest.skip(
+            f"{repo}: module {module!r} is not shipped by the installed PyPI "
+            "release; the suite has consumed pinned releases only since #502 and "
+            "has no member source tree; restore once a release that ships the "
+            "module is installed."
+        )
+    return Path(spec.origin)
+
 
 def _load_module(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -51,7 +71,7 @@ class TestOPPCheck:
         monkeypatch.delenv("OMNI_HEALTH_ENABLED", raising=False)
         return _load_module(
             "opp_health_under_test",
-            SUITE_ROOT / "Omni_Pre_Processor" / "src" / "opp" / "mcp" / "health.py",
+            _installed_module_path("opp.mcp.health"),
         )
 
     def test_check_returns_required_keys(self, health_mod):
@@ -124,7 +144,7 @@ class TestOLCheck:
         monkeypatch.setenv("OMNI_TEST_FAKE_LLM", "1")
         return _load_module(
             "ol_health_under_test",
-            SUITE_ROOT / "Omni_Localizer" / "src" / "ol_mcp" / "health.py",
+            _installed_module_path("ol_mcp.health"),
         )
 
     def test_check_returns_required_keys(self, health_mod):
@@ -156,7 +176,7 @@ class TestORFCheck:
         monkeypatch.delenv("OMNI_HEALTH_ENABLED", raising=False)
         return _load_module(
             "orf_health_under_test",
-            SUITE_ROOT / "Omni_Re_Formatter" / "src" / "orf" / "mcp" / "health.py",
+            _installed_module_path("orf.mcp.health"),
         )
 
     def test_check_returns_required_keys(self, health_mod):
@@ -193,7 +213,7 @@ class TestHealthPortIsSeparateFromStdio:
         from http.server import BaseHTTPRequestHandler
         health_mod = _load_module(
             "opp_health_under_test",
-            SUITE_ROOT / "Omni_Pre_Processor" / "src" / "opp" / "mcp" / "health.py",
+            _installed_module_path("opp.mcp.health"),
         )
         assert issubclass(health_mod.HealthHandler, BaseHTTPRequestHandler)
         assert hasattr(health_mod.HealthHandler, "do_GET")

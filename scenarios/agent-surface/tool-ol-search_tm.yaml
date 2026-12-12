@@ -17,13 +17,11 @@ steps:
     kind: python
     command: |
       import os, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       FIXT = "$OMNI_TMPDIR/omni-agent-surface"
       os.makedirs(FIXT, exist_ok=True)
       if not os.path.exists(os.path.join(FIXT, "memory.tmx")):
           open(os.path.join(FIXT, "memory.tmx"), "w").write('<?xml version="1.0"?><tmx version="1.4"><body><tu><tuv xml:lang="en"><seg>Click the button</seg></tuv><tuv xml:lang="zh"><seg>点击按钮</seg></tuv></tu></body></tmx>')
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import SearchTMInput, search_tm
       r = asyncio.run(search_tm(params=SearchTMInput(source_text="Click the button", tmx_path="$OMNI_TMPDIR/omni-agent-surface/memory.tmx")))
       print(r)
@@ -40,7 +38,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import SearchTMInput, search_tm
       r = asyncio.run(search_tm(params=SearchTMInput(source_text="Click the button", tmx_path="/nonexistent/m.tmx")))
       print(r)

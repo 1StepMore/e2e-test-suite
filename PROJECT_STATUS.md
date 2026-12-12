@@ -8,7 +8,7 @@
 | Component | Version | Status | Path | Git State |
 |---|---|---|---|---|---|
 | OPP | **0.10.0** | Active | `Omni_Pre_Processor/` | own `.git/`, branch `main` |
-| OL | **0.7.1** | Active | `Omni_Localizer/` | own `.git/`, branch `main` |
+| OL | **0.7.2** | Active | `Omni_Localizer/` | own `.git/`, branch `main` |
 | ORF | **0.5.0** | Active | `Omni_Re_Formatter/` | own `.git/`, branch `main` |
 | Suite | **0.5.0** | Active | `./` | branch `main` |
 

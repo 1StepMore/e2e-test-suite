@@ -48,7 +48,7 @@ _SRC_DIRS = (
     _SUITE_ROOT / "Omni_Localizer" / "src",
     _SUITE_ROOT / "Omni_Re_Formatter" / "src",
 )
-_OL_CONFIG = _SUITE_ROOT / "Omni_Localizer" / "config" / "default.yaml"
+_OL_CONFIG = _SUITE_ROOT / "config" / "default.yaml"
 
 W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 A_NS = "{http://schemas.openxmlformats.org/drawingml/2006/main}"

@@ -46,7 +46,6 @@ steps:
     kind: python
     command: |-
       import asyncio, json, os, sys
-      sys.path.insert(0, "Omni_Pre_Processor/src")
       BASE = "$OMNI_TMPDIR/omni-chain-recover"
       from opp.mcp.config import load_config
       from opp.mcp.common import _init_server
@@ -86,7 +85,6 @@ steps:
     kind: python
     command: |-
       import asyncio, json, os, sys
-      sys.path.insert(0, "Omni_Pre_Processor/src")
       BASE = "$OMNI_TMPDIR/omni-chain-recover"
       from opp.mcp.config import load_config
       from opp.mcp.common import _init_server

@@ -76,7 +76,7 @@ LANG_PAIRS = ["en-fr", "en-ja", "en-ru"]
 FORMATS = ["docx", "pdf", "html", "json"]
 
 SUITE_ROOT = Path(__file__).resolve().parents[1]
-OL_CONFIG = SUITE_ROOT / "Omni_Localizer" / "config" / "default.yaml"
+OL_CONFIG = SUITE_ROOT / "config" / "default.yaml"
 
 # Build the 12-cell parameter list for indirect parametrization.
 _SAMPLE_INPUT_PARAMS = [(lp, fmt) for lp in LANG_PAIRS for fmt in FORMATS]

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib
+import importlib.metadata
 import json
 import os
 import shlex
@@ -41,6 +42,15 @@ _MODULE_DIRS: tuple[tuple[str, str], ...] = (
     ("OPP", "Omni_Pre_Processor"),
     ("OL", "Omni_Localizer"),
     ("ORF", "Omni_Re_Formatter"),
+)
+
+#: module label -> PyPI distribution. Since suite#502 the member repos are
+#: consumed as installed releases (pinned in pyproject.toml), so the installed
+#: distribution metadata is the version truth when no source tree is present.
+_MEMBER_DISTS: tuple[tuple[str, str], ...] = (
+    ("opp", "omni-pre-processor"),
+    ("ol", "omni-localizer"),
+    ("orf", "omni-re-formatter"),
 )
 
 # MCP-aligned error codes (omni_mcp/_errors.py) for a failing pipeline stage.
@@ -100,7 +110,7 @@ def _validate_env(require_llm: bool = False) -> None:
     msg = (
         "⚠️  No usable LLM channel. Configure an OpenAI-compatible endpoint "
         "with all three of LLM_BASE_URL + LLM_MODEL + LLM_API_KEY, or add "
-        "your own provider profile to Omni_Localizer/config/local.yaml "
+        "your own provider profile to config/local.yaml "
         "(or point OL_CONFIG_PATH at a config whose every role resolves at "
         "least one usable model).\n"
         f"   Detected: {reason}\n"
@@ -114,7 +124,7 @@ def _validate_env(require_llm: bool = False) -> None:
             "OMNI_MISSING_LLM_KEYS",
             "No usable LLM channel: " + reason + ". Configure the generic "
             "triple (LLM_BASE_URL + LLM_MODEL + LLM_API_KEY) or add your own "
-            "profile in Omni_Localizer/config/local.yaml (or via "
+            "profile in config/local.yaml (or via "
             "OL_CONFIG_PATH).",
         )
 
@@ -240,7 +250,7 @@ def _run_pipeline(args: list[str]) -> dict[str, Any]:
     ol = _resolve_tool("ol")
     orf = _resolve_tool("orf")
     env = {**os.environ,
-           "OL_CONFIG_PATH": str(suite_root / "Omni_Localizer" / "config" / "test_universal.yaml")}
+           "OL_CONFIG_PATH": str(suite_root / "config" / "test_universal.yaml")}
     if kwargs.get("fake-llm"):
         env["OMNI_TEST_FAKE_LLM"] = "1"
 
@@ -586,20 +596,17 @@ def _run_status(args: list[str]) -> dict[str, Any]:
     }
 
 
+def _installed_version(distribution: str) -> str:
+    """Version of an installed member release, or ``N/A (not installed)``."""
+    try:
+        return importlib.metadata.version(distribution)
+    except importlib.metadata.PackageNotFoundError:
+        return "N/A (not installed)"
+
+
 def _module_versions() -> dict[str, str]:
-    """Each sub-repo's ``pyproject.toml`` version, ``?`` when undiscoverable."""
-    suite_root = Path(__file__).parent.parent
-    versions = {}
-    for name, rel in _MODULE_DIRS:
-        pyproject = suite_root / rel / "pyproject.toml"
-        version = "?"
-        if pyproject.exists():
-            for line in pyproject.read_text().splitlines():
-                if line.startswith("version ="):
-                    version = line.split("=", 1)[1].strip().strip('"').strip("'")
-                    break
-        versions[name] = version
-    return versions
+    """Each sub-repo's installed release version (suite#502 consumer mode)."""
+    return {name.upper(): _installed_version(dist) for name, dist in _MEMBER_DISTS}
 
 
 def _module_available(name: str) -> bool:
@@ -659,19 +666,11 @@ def _run_readiness_check(args: list[str]) -> dict[str, Any]:
     sys.exit(0)
 
 
-_VERSION_SOURCES = [
-    ("omni-suite", _VERSION_FILE),
-    ("opp", Path(__file__).parent.parent / "Omni_Pre_Processor" / "pyproject.toml"),
-    ("ol", Path(__file__).parent.parent / "Omni_Localizer" / "pyproject.toml"),
-    ("orf", Path(__file__).parent.parent / "Omni_Re_Formatter" / "pyproject.toml"),
-]
-
-
 def _read_repo_version(path: Path) -> str:
-    """Read a component version from a repo ``VERSION`` or ``pyproject.toml``.
+    """Read the suite version from its ``VERSION`` file.
 
-    Installed importlib metadata goes stale whenever a version is bumped
-    without reinstalling; the repo files are the source of truth (T-05).
+    Member versions are no longer read from source trees (suite#502): they
+    come from the installed release metadata in :func:`_print_versions`.
     """
     try:
         text = path.read_text(encoding="utf-8")
@@ -698,8 +697,14 @@ def _print_version() -> dict[str, Any]:
 
 
 def _print_versions() -> dict[str, Any]:
-    """Print all 4 component versions from the repo source of truth."""
-    versions = {label: _read_repo_version(path) for label, path in _VERSION_SOURCES}
+    """Print all 4 component versions.
+
+    The suite comes from its ``VERSION`` file; each member comes from the
+    installed release metadata (the suite consumes pinned PyPI releases since
+    suite#502, so there is no member source tree to read).
+    """
+    versions = {"omni-suite": _read_repo_version(_VERSION_FILE)}
+    versions.update({label: _installed_version(dist) for label, dist in _MEMBER_DISTS})
 
     def emit() -> None:
         for label, value in versions.items():

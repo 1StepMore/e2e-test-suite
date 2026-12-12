@@ -49,6 +49,11 @@ _SHARED_ENV = {
     "OMNI_TEST_FAKE_PANDOC": "1",
     "OPP_MCP_ALLOWED_DIRS": "/tmp",
     "ORF_MCP_ALLOWED_DIRS": "/tmp",
+    # Harness workaround, not a product fix: the published OPP wheel ships no
+    # config/default.yaml and `_find_config()` only resolves it via an editable
+    # layout walk-up, so a site-packages install raises FileNotFoundError before
+    # the MCP handshake. Drop this once Omni_Pre_Processor#200 lands.
+    "OPP_CONFIG_PATH": str(Path(__file__).resolve().parent / "fixtures" / "opp_config.yaml"),
 }
 
 

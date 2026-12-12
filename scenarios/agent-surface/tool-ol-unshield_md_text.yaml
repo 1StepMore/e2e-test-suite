@@ -16,7 +16,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import UnshieldMdInput, unshield_md_text
       r = asyncio.run(unshield_md_text(params=UnshieldMdInput(content="[OL:LINK:0000]", shield_map={"link_0000": "[link](http://x.com)"})))
       print(r)
@@ -31,7 +30,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import unshield_md_text
       r = asyncio.run(unshield_md_text(params={'content': 'x'}))
       print(r)

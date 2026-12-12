@@ -143,7 +143,7 @@ steps:
       Check: exit 0 + OK marker.
   - name: Translate MD with real LLM (ol translate-md)
     kind: cli
-    command: ol translate-md $OMNI_TMPDIR/omni_val/pipeline-epub/opp_out/source.md -s zh -t en -o $OMNI_TMPDIR/omni_val/pipeline-epub/ol_out -c Omni_Localizer/config/default.yaml
+    command: ol translate-md $OMNI_TMPDIR/omni_val/pipeline-epub/opp_out/source.md -s zh -t en -o $OMNI_TMPDIR/omni_val/pipeline-epub/ol_out -c tests/contract/fixtures/ol_config_hermetic.yaml
     timeout_seconds: 1200
     expect:
       exit_code: 0
@@ -219,7 +219,7 @@ steps:
       refs normalized".
   - name: Translate XLIFF with real LLM (LQA evidence)
     kind: cli
-    command: ol translate-xliff $OMNI_TMPDIR/omni_val/pipeline-epub/opp_out/source.xlf -s zh -t en -o $OMNI_TMPDIR/omni_val/pipeline-epub/ol_out -c Omni_Localizer/config/default.yaml
+    command: ol translate-xliff $OMNI_TMPDIR/omni_val/pipeline-epub/opp_out/source.xlf -s zh -t en -o $OMNI_TMPDIR/omni_val/pipeline-epub/ol_out -c tests/contract/fixtures/ol_config_hermetic.yaml
     timeout_seconds: 1200
     expect:
       exit_code: 0
@@ -378,7 +378,7 @@ steps:
       from ol_lqa.judge import JudgeService
       from ol_pool.router import ModelPool
       from ol_config.loader import load_config
-      cfg = os.environ.get("OL_CONFIG_PATH", "Omni_Localizer/config/default.yaml")
+      cfg = os.environ.get("OL_CONFIG_PATH", "tests/contract/fixtures/ol_config_hermetic.yaml")
       load_config(cfg)
       pool = ModelPool.get_instance(cfg)
       judge = JudgeService(pass_threshold=4.0, model_pool=pool)

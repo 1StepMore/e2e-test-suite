@@ -18,7 +18,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import JudgeInput, judge_text
       r = asyncio.run(judge_text(params=JudgeInput(source="Click the button to continue", target="点击按钮继续", source_lang="en", target_lang="zh")))
       print(r)
@@ -33,7 +32,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import JudgeInput, judge_text
       r = asyncio.run(judge_text(params=JudgeInput(source="hello", target="hello", source_lang="en", target_lang="en")))
       print(r)

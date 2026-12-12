@@ -6,8 +6,10 @@ three agent-facing CLI defects:
 1. ``--fake-llm`` must satisfy the LLM env gate — before the fix only
    ``--dry-run``/``--gates-only`` were recognised, so
    ``omni-suite pipeline x --fake-llm`` exited 1 with no provider keys.
-2. ``--versions`` must read the repo ``VERSION`` / ``pyproject.toml``, not
-   installed importlib metadata (stale after a version bump without reinstall).
+2. ``--versions`` must report the versions the suite actually consumes. Since
+   suite#502 the members are installed PyPI releases (pinned in the suite
+   ``pyproject.toml``), so the data source is installed distribution metadata;
+   the suite itself still comes from the repo ``VERSION`` file.
 3. The missing-key warning must go to **stderr** (agents parse stdout).
 
 Pipeline execution is deliberately NOT exercised here — the unit test drives
@@ -19,6 +21,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from importlib import metadata
 from pathlib import Path
 
 SUITE_ROOT = Path(__file__).resolve().parent.parent
@@ -27,10 +30,10 @@ VERSION_FILE = SUITE_ROOT / "VERSION"
 
 _LLM_KEYS = ("AMD_API_KEY", "ZHIPU_API_KEY", "LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL")
 
-_MODULE_PYPROJECTS = {
-    "opp": "Omni_Pre_Processor/pyproject.toml",
-    "ol": "Omni_Localizer/pyproject.toml",
-    "orf": "Omni_Re_Formatter/pyproject.toml",
+_MODULE_DISTS = {
+    "opp": "omni-pre-processor",
+    "ol": "omni-localizer",
+    "orf": "omni-re-formatter",
 }
 
 
@@ -53,11 +56,8 @@ def _env_without_llm_keys() -> dict[str, str]:
     return env
 
 
-def _pyproject_version(rel_path: str) -> str:
-    for line in (SUITE_ROOT / rel_path).read_text(encoding="utf-8").splitlines():
-        if line.startswith("version ="):
-            return line.split("=", 1)[1].strip().strip('"').strip("'")
-    raise AssertionError(f"no version in {rel_path}")
+def _installed_version(distribution: str) -> str:
+    return metadata.version(distribution)
 
 
 def _version_file_value() -> str:
@@ -93,7 +93,11 @@ class TestNoLlmNeeded:
 
 
 class TestVersionsSourceOfTruth:
-    """--versions must match repo VERSION / pyproject, not installed metadata."""
+    """--versions must match the suite VERSION and the consumed member releases.
+
+    The historical test name still says ``pyproject``: the pin lives there,
+    but since suite#502 the value actually consumed is the installed release.
+    """
 
     def test_versions_suite_line_matches_version_file(self):
         result = _run("--versions")
@@ -104,8 +108,8 @@ class TestVersionsSourceOfTruth:
     def test_versions_module_lines_match_pyproject(self):
         result = _run("--versions")
         assert result.returncode == 0, result.stderr
-        for label, rel in _MODULE_PYPROJECTS.items():
-            expected = _pyproject_version(rel)
+        for label, dist in _MODULE_DISTS.items():
+            expected = _installed_version(dist)
             assert f"{label}: {expected}" in result.stdout, (
                 f"expected '{label}: {expected}'\n{result.stdout}"
             )

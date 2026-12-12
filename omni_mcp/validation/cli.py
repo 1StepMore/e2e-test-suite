@@ -116,6 +116,16 @@ def build_validation_env(
     for name in ALLOWLIST_ENV_VARS:
         if not out.get(name):
             out[name] = value
+    # OPP's published wheel ships no ``config/default.yaml`` — 0.10.0 raises
+    # ``FileNotFoundError: No OPP config found`` for every CLI and MCP entry
+    # point unless ``OPP_CONFIG_PATH`` is set (OPP#200, product side).  Until
+    # that ships, the harness supplies the hermetic fixture so the OPP surface
+    # is actually exercisable.  Same "fill an unset default, never overwrite an
+    # operator value" rule as the allowlists above.
+    if not out.get("OPP_CONFIG_PATH"):
+        opp_fixture = SUITE_ROOT / "tests" / "contract" / "fixtures" / "opp_config.yaml"
+        if opp_fixture.is_file():
+            out["OPP_CONFIG_PATH"] = str(opp_fixture)
     return out
 
 

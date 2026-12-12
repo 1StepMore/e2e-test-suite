@@ -225,10 +225,17 @@ class TestCellEnvParity:
         expected_venv = ".venv_win" if os.name == "nt" else ".venv_ol"
         assert expected_venv in pp and "site-packages" in pp
 
-    def test_all_three_module_src_dirs_present(self, tmp_path):
+    def test_pythonpath_carries_no_member_source_dirs(self, tmp_path):
+        """suite#502: members are installed releases, not source trees.
+
+        The old assertion required the three <Member>/src dirs on PYTHONPATH.
+        Those trees left this repo, so the cell env must NOT depend on them:
+        the venv site-packages segment is the import root.
+        """
         pp = mmv._mcp_cell_env(tmp_path)["PYTHONPATH"]
         for mod in ("Omni_Pre_Processor", "Omni_Localizer", "Omni_Re_Formatter"):
-            assert mod in pp
+            assert mod not in pp, f"stale member source dir still on PYTHONPATH: {mod}"
+        assert "site-packages" in pp, pp
 
     def test_mcp_only_settings_are_layered_on_top(self, tmp_path):
         env = mmv._mcp_cell_env(tmp_path)

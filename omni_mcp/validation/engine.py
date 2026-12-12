@@ -54,6 +54,9 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
+import hashlib
+import importlib.metadata as importlib_metadata
+import importlib.util
 import json
 import os
 import re
@@ -172,15 +175,41 @@ class RunResult:
 
 
 # ---------------------------------------------------------------------------
-# run_meta: component versions + git SHAs
+# run_meta: component versions + artifact identities
 # ---------------------------------------------------------------------------
+#
+# Since suite#502 the member repos are consumed as pinned PyPI releases, not
+# source trees. The version therefore comes from installed distribution
+# metadata, and the component identity ("sha") is a digest of that installed
+# distribution's RECORD file (there is no member git checkout to ask). The
+# ``_COMPONENT_DIRS`` existence gate is kept: a component that is not
+# installed still reports ``unknown`` instead of inventing a value.
 
 _SUITE_ROOT = Path(__file__).resolve().parents[2]  # Omni_Suite/
 
-_COMPONENT_DIRS: dict[str, Path] = {
-    "opp": _SUITE_ROOT / "Omni_Pre_Processor",
-    "ol": _SUITE_ROOT / "Omni_Localizer",
-    "orf": _SUITE_ROOT / "Omni_Re_Formatter",
+#: module key -> PyPI distribution (the consumed release).
+_MEMBER_DISTS: dict[str, str] = {
+    "opp": "omni-pre-processor",
+    "ol": "omni-localizer",
+    "orf": "omni-re-formatter",
+}
+
+
+def _installed_package_dir(module: str) -> Path | None:
+    """Directory of the installed *module*, or ``None`` when not importable."""
+    try:
+        spec = importlib.util.find_spec(module)
+    except (ImportError, ValueError):
+        return None
+    if spec is None or not spec.origin:
+        return None
+    return Path(spec.origin).resolve().parent
+
+
+_COMPONENT_DIRS: dict[str, Path | None] = {
+    "opp": _installed_package_dir("opp"),
+    "ol": _installed_package_dir("ol"),
+    "orf": _installed_package_dir("orf"),
 }
 
 
@@ -196,17 +225,27 @@ def _read_version_file(path: Path) -> str:
     return "unknown"
 
 
-def _read_toml_version(path: Path) -> str:
+def _installed_version(distribution: str) -> str:
     try:
-        text = path.read_text(encoding="utf-8")
-        for line in text.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("version") and "=" in stripped:
-                val = stripped.split("=", 1)[1].strip().strip('"').strip("'")
-                return val
+        return importlib_metadata.version(distribution)
+    except importlib_metadata.PackageNotFoundError:
+        return "unknown"
+
+
+def _installed_artifact_sha(distribution: str) -> str:
+    """Short digest identifying the installed release artifact.
+
+    A PyPI release has no git SHA. The RECORD file lists every installed file
+    with its hash, so hashing it gives a stable identity for the exact
+    artifact (same wheel -> same digest, different build -> different digest).
+    """
+    try:
+        record = importlib_metadata.distribution(distribution).read_text("RECORD")
     except Exception:
-        pass
-    return "unknown"
+        return "unknown"
+    if not record:
+        return "unknown"
+    return hashlib.sha256(record.encode("utf-8")).hexdigest()[:12]
 
 
 def _git_sha(repo_dir: Path) -> str:
@@ -233,18 +272,17 @@ def collect_run_meta(repos: list[str]) -> dict[str, Any]:
     for repo in repos:
         if repo == "suite":
             continue
-        comp_dir = _COMPONENT_DIRS.get(repo)
-        if comp_dir is None:
+        if repo not in _MEMBER_DISTS:
             continue
+        comp_dir = _COMPONENT_DIRS.get(repo)
+        distribution = _MEMBER_DISTS[repo]
         entry: dict[str, Any] = {}
-        try:
-            entry["version"] = _read_toml_version(comp_dir / "pyproject.toml")
-        except Exception:
+        if comp_dir is None or not Path(comp_dir).exists():
             entry["version"] = "unknown"
-        try:
-            entry["sha"] = _git_sha(comp_dir)
-        except Exception:
             entry["sha"] = "unknown"
+        else:
+            entry["version"] = _installed_version(distribution)
+            entry["sha"] = _installed_artifact_sha(distribution)
         meta[repo] = entry
 
     if "suite_version" not in meta:

@@ -84,7 +84,13 @@ def _config_provider_env_names() -> list[str]:
     hardcoded here and a config change flows through automatically.
     """
     names: list[str] = []
-    for cfg in sorted(SUITE_ROOT.glob("Omni_*/config/*.yaml")):
+    # suite#502: the member trees left this repo, so the suite-owned copies in
+    # config/ are the shipped configs. Keep the member glob for dev layouts
+    # that still clone the members side by side.
+    configs = list(SUITE_ROOT.glob("config/*.yaml")) + list(
+        SUITE_ROOT.glob("Omni_*/config/*.yaml")
+    )
+    for cfg in sorted(set(configs)):
         try:
             text = cfg.read_text(encoding="utf-8")
         except OSError:

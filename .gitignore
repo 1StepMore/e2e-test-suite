@@ -154,12 +154,14 @@ benchmarks/format-fidelity/fixtures/rich.docx
 /*_images/
 /*_images.json
 /*_manifest.json
-# config/default.yaml 是指向 Omni_Localizer 的符号链接（不是本仓内容）
-/config/default.yaml
+# config/default.yaml 曾是符号链接（指向 Omni_Localizer）；suite#502 之后本仓
+# 不再带成员源码树，该文件改为本仓自有的真实配置（只含 ${...} 占位符，
+# 由 tests/security/test_no_hardcoded_keys.py 守），因此不再忽略。
 # Agent/工具本地状态与产物目录（本机生成，不进仓库）
 /.workbuddy/
 /.zcode/
 /pkg-Omni-Suite/
+.coding-agent.lock
 
 # 自驱租约（owner 授权是本机状态，跨机共享的是 GitHub 上的 status:claimed）
 /.agents/autonomy/

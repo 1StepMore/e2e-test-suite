@@ -86,9 +86,12 @@ class MCPMatrixResult:
 # ---------------------------------------------------------------------------
 
 _MCP_SERVER_PLAN = {
-    "opp": (["-u", "-m", "opp.mcp.server"], "Omni_Pre_Processor"),
-    "ol":  (["-u", "-m", "ol_mcp"],         "Omni_Localizer"),
-    "orf": (["-u", "-m", "orf.mcp.server"],  "Omni_Re_Formatter"),
+    # Member repos are no longer checked out into the suite (suite#502):
+    # the servers are installed as PyPI packages in the venv, so we launch
+    # them from the suite root instead of a per-repo source directory.
+    "opp": (["-u", "-m", "opp.mcp.server"], "."),
+    "ol":  (["-u", "-m", "ol_mcp"],         "."),
+    "orf": (["-u", "-m", "orf.mcp.server"],  "."),
 }
 
 
@@ -250,7 +253,7 @@ async def _run_one_cell_mcp(
                 "content": md_content,
                 "source_lang": "en",
                 "target_lang": "zh",
-                "config_path": str(SUITE_ROOT / "Omni_Localizer" / "config" / "default.yaml"),
+                "config_path": str(SUITE_ROOT / "tests" / "contract" / "fixtures" / "ol_config_hermetic.yaml"),
             }
             if opp_traceparent:
                 ol_args["traceparent"] = opp_traceparent
@@ -313,7 +316,7 @@ async def _run_one_cell_mcp(
                 "source_lang": "en",
                 "target_lang": "zh",
                 "output_path": str(ol_xlf),
-                "config_path": str(SUITE_ROOT / "Omni_Localizer" / "config" / "default.yaml"),
+                "config_path": str(SUITE_ROOT / "tests" / "contract" / "fixtures" / "ol_config_hermetic.yaml"),
             }
             if opp_traceparent:
                 ol_args["traceparent"] = opp_traceparent

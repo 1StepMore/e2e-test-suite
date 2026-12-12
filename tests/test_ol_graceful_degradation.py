@@ -36,6 +36,17 @@ import pytest
 SUITE_ROOT = Path(__file__).resolve().parent.parent
 OL_SRC = SUITE_ROOT / "Omni_Localizer" / "src"
 
+# Three-part skip reason (owner / why absent / restore condition), suite#502.
+OL_GRACEFUL_SKIP = (
+    "1) Owner: Omni_Localizer (OL) — this asserts OL CLI behaviour "
+    "(missing-API-key precheck, SIGINT exit code) against OL's own source "
+    "tree and cwd. "
+    "2) Not runnable here: suite#502 made this suite a pure consumer of the "
+    "pinned PyPI releases, so the Omni_Localizer source tree is no longer in "
+    "this workspace. "
+    "3) Restore when Omni_Localizer owns this assertion in its own CI."
+)
+
 
 def _build_input_md(tmp_path: Path) -> Path:
     md = tmp_path / "g7_input.md"
@@ -78,6 +89,7 @@ class TestOLGracefulDegradation:
         What MUST NOT happen: silent success returning the unmodified
         source text, or a hang >15s.
         """
+        pytest.skip(OL_GRACEFUL_SKIP)
         input_md = _build_input_md(tmp_path)
         output_dir = tmp_path / "out"
         output_dir.mkdir()
@@ -166,6 +178,7 @@ class TestOLGracefulDegradation:
         - Network loss: manifests as per-unit Exceptions → fallback to source
         - Mid-pipeline crash: no recovery — partial output on disk
         """
+        pytest.skip(OL_GRACEFUL_SKIP)
         if os.name == "nt":
             # Windows has no POSIX SIGINT semantics: Popen.send_signal(SIGINT)
             # raises "Unsupported signal: 2", and a console CTRL_C_EVENT is the

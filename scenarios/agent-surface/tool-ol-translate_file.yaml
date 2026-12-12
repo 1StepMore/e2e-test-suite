@@ -20,7 +20,6 @@ steps:
     kind: python
     command: |
       import os, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       FIXT = "$OMNI_TMPDIR/omni-agent-surface"
       os.makedirs(FIXT, exist_ok=True)
       from docx import Document
@@ -51,7 +50,6 @@ steps:
     kind: python
     command: |
       import asyncio, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import translate_file
       r = asyncio.run(translate_file(params={'file_path': '$OMNI_TMPDIR/x.docx'}))
       print(r)

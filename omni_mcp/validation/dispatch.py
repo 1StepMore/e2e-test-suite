@@ -867,6 +867,13 @@ def parity_env(env: dict[str, str] | None = None) -> dict[str, str]:
     out = dict(os.environ if env is None else env)
     for key, value in _PARITY_ALLOWLIST_DEFAULTS.items():
         out.setdefault(key, value)
+    # OPP's wheel ships no config/default.yaml (OPP#200); without this the
+    # stdio server dies before the handshake. Same harness fixture the
+    # contract tests use.
+    if not out.get("OPP_CONFIG_PATH"):
+        opp_fixture = SUITE_ROOT / "tests" / "contract" / "fixtures" / "opp_config.yaml"
+        if opp_fixture.is_file():
+            out["OPP_CONFIG_PATH"] = str(opp_fixture)
     return out
 
 

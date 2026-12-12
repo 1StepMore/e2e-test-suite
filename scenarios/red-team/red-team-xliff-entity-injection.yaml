@@ -71,7 +71,6 @@ steps:
       import sys
 
       os.environ["OPP_MCP_ALLOWED_DIRS"] = "$OMNI_TMPDIR"
-      sys.path.insert(0, "Omni_Pre_Processor/src")
       from opp.mcp.config import load_config
       from opp.mcp.common import _init_server
       _init_server(load_config())
@@ -103,7 +102,6 @@ steps:
       import sys
 
       os.environ["OPP_MCP_ALLOWED_DIRS"] = "$OMNI_TMPDIR"
-      sys.path.insert(0, "Omni_Pre_Processor/src")
       from opp.mcp.config import load_config
       from opp.mcp.common import _init_server
       _init_server(load_config())
@@ -132,7 +130,6 @@ steps:
       import zipfile
 
       os.environ["ORF_MCP_ALLOWED_DIRS"] = "$OMNI_TMPDIR"
-      sys.path.insert(0, "Omni_Re_Formatter/src")
       from docx import Document
 
       out_dir = "$OMNI_TMPDIR/omni-val-red-team"

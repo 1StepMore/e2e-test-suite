@@ -16,7 +16,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import ExtractTermsInput, extract_terms
       r = asyncio.run(extract_terms(params=ExtractTermsInput(texts=["API endpoint configuration", "batch processing"])))
       print(r)
@@ -31,7 +30,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import extract_terms
       r = asyncio.run(extract_terms(params={'content': 'x'}))
       print(r)

@@ -27,7 +27,7 @@ grep -E "^(AMD_API_KEY|ZHIPU_API_KEY)=" Omni_Localizer/.env | sed 's/=.*$/=<SET>
 # Expected: two non-empty lines
 
 # 2. local.yaml exists and is gitignored
-ls -la Omni_Localizer/config/local.yaml
+ls -la config/local.yaml
 cd Omni_Localizer && git check-ignore -v config/local.yaml
 # Expected: ".gitignore:66:config/local.yaml    config/local.yaml"
 
@@ -261,7 +261,7 @@ def test_your_new_real_llm_test(
 ### Conventions to follow
 
 - **Always mark with both** `@pytest.mark.requires_api_key` AND `@pytest.mark.nightly` (not just one). `requires_api_key` lets `pytest -m "not nightly"` skip it cleanly; `nightly` lets `pytest -m "nightly"` pick it up.
-- **Always use the `use_real_llm` fixture** — it sets `OL_CONFIG_PATH` to `Omni_Localizer/config/local.yaml` and skips the test if no key is found.
+- **Always use the `use_real_llm` fixture** — it sets `OL_CONFIG_PATH` to `config/local.yaml` and skips the test if no key is found.
 - **Use `haier_real_docx_path`** for the standard test DOCX. For other DOCX files, write a new fixture in `conftest.py` or pass `tmp_path` to a custom helper.
 - **Use `_run_opp(transport, docx, out_dir, src, tgt)`** for OPP — returns `OppOutputs(skeleton, xliff, md, images_json)`.
 - **Use `_run_ol(transport, intermediate, out_dir, src, tgt)`** to translate.
@@ -281,7 +281,7 @@ def test_your_new_real_llm_test(
 | `tests/test_e2e_real_llm.py:105-130` | `use_real_llm` fixture definition (sets `OL_CONFIG_PATH` to `local.yaml`) |
 | `tests/pytest.ini:54-55` | `requires_api_key` + `nightly` marker registration |
 | `Omni_Localizer/.env` | Real API keys (gitignored) |
-| `Omni_Localizer/config/local.yaml` | Real LLM pool config (gitignored) |
+| `config/local.yaml` | Real LLM pool config (gitignored) |
 | `SETUP.md` | Phase 1 setup guide — fill `.env` + `local.yaml` |
 | `.omo/plans/real-llm-integration-tests.md` | Section 0 ground-truth (12 drawings, 7 unique files) |
 | `tests/test_e2e_real_llm.py` | **Original design** — 14-test 4-tier matrix, Phase 0.5 OPP MCP gap, helper specs, risks (the suite now runs 24 nightly tests) |

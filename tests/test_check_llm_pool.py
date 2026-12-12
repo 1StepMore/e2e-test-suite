@@ -57,13 +57,20 @@ def _import_guard():
 def _set_keys(monkeypatch, keys: dict[str, str]) -> None:
     for key in PROVIDER_KEYS:
         monkeypatch.delenv(key, raising=False)
+    # The local free-bridge triple must not leak in either: OL counts a model
+    # usable only when its provider key AND endpoint are present, so ambient
+    # LLM_* silently changes what the guard reports.
+    for key in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL"):
+        monkeypatch.delenv(key, raising=False)
     for key, value in keys.items():
         monkeypatch.setenv(key, value)
 
 
 @pytest.fixture
 def guard(monkeypatch):
-    monkeypatch.syspath_prepend(str(_ROOT / "Omni_Localizer" / "src"))
+    # `ol_config` comes from the pinned OL release (suite#502); no source tree
+    # is prepended any more.
+    monkeypatch.delenv("OL_CONFIG_PATH", raising=False)
     loader = importlib.import_module("ol_config.loader")
     monkeypatch.setattr(loader, "_load_env_file", lambda: None)
     _set_keys(monkeypatch, {})
@@ -82,7 +89,7 @@ def _ol_partition(guard, monkeypatch, keys: dict[str, str]) -> dict[str, int]:
     """Per-role usable counts, computed by OL exactly as the guard computes them."""
     _set_keys(monkeypatch, keys)
     usable, _skipped = guard._load_pool(
-        guard.SUITE_ROOT / "Omni_Localizer" / "config" / "default.yaml"
+        guard.SUITE_ROOT / "config" / "default.yaml"
     )
     return {role: len(usable.get(role, [])) for role in ROLES}
 
@@ -119,7 +126,7 @@ class TestReportsFaithfully:
     def test_counts_match_models_actually_kept(self, guard, monkeypatch):
         _rc, out = _run(guard, monkeypatch, {"ZHIPU_API_KEY": "z"})
         usable, _skipped = guard._load_pool(
-            guard.SUITE_ROOT / "Omni_Localizer" / "config" / "default.yaml"
+            guard.SUITE_ROOT / "config" / "default.yaml"
         )
         drift = {
             role: (out["usable_per_role"][role], len(usable.get(role, [])))

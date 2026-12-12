@@ -41,7 +41,6 @@ steps:
       import os, sys, tempfile
       from pathlib import Path
 
-      sys.path.insert(0, "Omni_Localizer/src")
       from cli.cache import _cache_key, _cache_root, _check_cache, _write_cache
 
       with tempfile.TemporaryDirectory(prefix="ol-cache-mode-") as tmp:

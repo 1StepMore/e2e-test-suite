@@ -30,7 +30,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import ShieldMdInput, shield_md_text
       content = open("scenarios/ol/_fixtures/source.md", encoding="utf-8").read()
       result = json.loads(asyncio.run(shield_md_text(params=ShieldMdInput(content=content))))
@@ -56,7 +55,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import ShieldMdInput, UnshieldMdInput, shield_md_text, unshield_md_text
       content = open("scenarios/ol/_fixtures/source.md", encoding="utf-8").read()
       shielded = json.loads(asyncio.run(shield_md_text(params=ShieldMdInput(content=content))))["content"]

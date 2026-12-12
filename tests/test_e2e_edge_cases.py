@@ -29,7 +29,7 @@ import pytest
 pytestmark = [pytest.mark.e2e, pytest.mark.real_chain]
 
 SUITE_ROOT = Path(__file__).resolve().parent
-OL_CONFIG = SUITE_ROOT.parent / "Omni_Localizer" / "config" / "default.yaml"
+OL_CONFIG = SUITE_ROOT.parent / "config" / "default.yaml"
 
 
 @pytest.fixture

@@ -9,6 +9,28 @@
 
 **定位（e2e-test-suite#447）**：本仓是**编排层 + 交接契约持有者 + 集成验证层** —— `omni-suite` 一键链路、E2E、验证引擎，以及三个模块共享的唯一交接契约 `CONTRACT.md`（改它要三方同传）都在这里。**OPP（提取）/ OL（翻译）/ ORF（还原）是三个独立产品**，各自是独立仓库，有自己的 CLI、MCP server 与测试套件，**不依赖本仓即可运行**；本仓负责把它们串起来，不拥有它们的内部契约。
 
+**本仓只回答一个问题（suite#502 定死）**：
+
+> **「OPP + OL + ORF 三个发布版能不能一起用？」**
+
+就这一个问题。判断依据是 `pyproject.toml` 里对三个发行版的**精确 pin**
+（`omni-pre-processor==0.10.0` / `omni-localizer==0.7.x` / `omni-re-formatter==0.5.0`），
+不是源码树 —— 本仓的 CI **不 clone 成员仓**，一律装 PyPI 上的发布版
+（见 [COMPATIBILITY.md](COMPATIBILITY.md) 的 Consumption model 一节）。
+
+由此推出的分工，**别再把「某个仓能不能用」的资产往这里搬**：
+
+| 问题 | 归属 | 本仓的态度 |
+|:--|:--|:--|
+| OPP 自己的提取能力对不对 | `Omni_Pre_Processor` 仓的测试套件 | 不问、不测、不复制 |
+| OL 自己的翻译能力对不对 | `Omni_Localizer` 仓的测试套件 | 同上 |
+| ORF 自己的还原能力对不对 | `Omni_Re_Formatter` 仓的测试套件 | 同上 |
+| 三个版本凑在一起还成立吗 | **本仓** | 这是本仓存在的唯一理由 |
+| 交接契约（`CONTRACT.md`）三方还一致吗 | **本仓**持有，三方同传 | 改它必须三方同改 |
+
+推论：本仓的红**只**意味着「组合坏了」或「契约漂移了」，不意味着某个成员仓坏了。
+成员仓自己的红，去成员仓的 issue 里看。
+
 OPP → OL → ORF 全链路集成测试环境，含全自动 bug 发现 → OpenCode 修复 → 验证闭环。
 
 ---
@@ -173,7 +195,7 @@ byte-deterministic as of 2026-11-06, `Omni_Re_Formatter` #78):
 | `.url` (YouTube) | OPP auto-detect | MD | W3.1 — `markitdown[youtube-transcription]` |
 | PDF → XLIFF | OPP guard | (blocked) | W3.2 — correctly blocked (case-insensitive guard) |
 
-Dependency notes: [ORF README](Omni_Re_Formatter/README.md) · [OPP README](Omni_Pre_Processor/README.md).
+Dependency notes: `Omni_Re_Formatter/README.md` (ORF) · `Omni_Pre_Processor/README.md` (OPP) — both live in their member repos.
 
 Structure preservation measured against pandoc direct: [Format-fidelity benchmark](benchmarks/format-fidelity/BENCHMARK.md).
 
@@ -243,10 +265,10 @@ OL translation tool, and which ORF backfill tool you should use.
 The extra disk space is negligible, and having both paths available
 means you can switch without re-extracting.
 
-**Related**: Per-repo decision trees in each AGENTS.md for deeper detail:
-- [OPP AGENTS.md](Omni_Pre_Processor/AGENTS.md) — `--target-format` decision tree
-- [OL AGENTS.md](Omni_Localizer/AGENTS.md) — `translate-md` vs `translate-xliff`
-- [ORF AGENTS.md](Omni_Re_Formatter/AGENTS.md) — `apply-md` vs `apply-xliff`
+**Related**: Per-repo decision trees in each member repo's `AGENTS.md` for deeper detail:
+- `Omni_Pre_Processor/AGENTS.md` (OPP) — `--target-format` decision tree
+- `Omni_Localizer/AGENTS.md` (OL) — `translate-md` vs `translate-xliff`
+- `Omni_Re_Formatter/AGENTS.md` (ORF) — `apply-md` vs `apply-xliff`
 
 ---
 
@@ -278,14 +300,14 @@ means you can switch without re-extracting.
 | 组件 | 路径 | 版本 / SHA |
 |------|------|------|
 | OPP | `Omni_Pre_Processor/` | v0.10.0 |
-| OL | `Omni_Localizer/` | v0.7.1 |
+| OL | `Omni_Localizer/` | v0.7.2 |
 | ORF | `Omni_Re_Formatter/` | v0.5.0 |
 | Omni_Suite | `./` | v0.5.0 |
 | Python 3.13（统一 venv） | `.venv_ol/` | ✅ 当前唯一活跃 venv，所有组件共用 |
 | 旧 venv（已弃用） | `.venv/` | ⚠️ 未装 OL，勿再使用 |
 | OL MCP（console script） | `.venv_ol/bin/ol-mcp` | Python 3.13（入口 `ol_mcp.server:main`）|
 
-v0.10.0 · v0.7.1 · v0.5.0 · v0.5.0（last tested 2026-11-06，全库 run `20261106-061539`）。
+v0.10.0 · v0.7.2 · v0.5.0 · v0.5.0（last tested 2026-11-06，全库 run `20261106-061539`）。
 **Push state（2026-11-06）**: origin（1StepMore）已于 2026-10-06 恢复、推送正常；本地 `main` 与 `origin/main` 同步（2026-11-06 goal 批次四 PR 已合并：`Omni_Localizer`#170 / `Omni_Re_Formatter`#78 / `Omni_Pre_Processor`#115 / 本仓 #247）。
 
 ---

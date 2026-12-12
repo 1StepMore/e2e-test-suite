@@ -16,7 +16,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import ShieldMdInput, shield_md_text
       r = asyncio.run(shield_md_text(params=ShieldMdInput(content="# Hi\n\n`code` and [link](http://x.com)")))
       print(r)
@@ -31,7 +30,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import shield_md_text
       r = asyncio.run(shield_md_text(params={'content': 'x'}))
       print(r)

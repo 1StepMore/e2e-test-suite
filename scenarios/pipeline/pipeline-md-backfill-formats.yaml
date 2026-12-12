@@ -113,7 +113,7 @@ steps:
       STANDARDS.md#exit-codes).
   - name: Translate MD with real LLM (ol translate-md)
     kind: cli
-    command: ol translate-md $OMNI_TMPDIR/omni_val/pipeline-md-formats/opp_out/source.md -s zh -t en -o $OMNI_TMPDIR/omni_val/pipeline-md-formats/ol_out -c Omni_Localizer/config/default.yaml
+    command: ol translate-md $OMNI_TMPDIR/omni_val/pipeline-md-formats/opp_out/source.md -s zh -t en -o $OMNI_TMPDIR/omni_val/pipeline-md-formats/ol_out -c tests/contract/fixtures/ol_config_hermetic.yaml
     timeout_seconds: 1200
     expect:
       exit_code: 0
@@ -288,7 +288,7 @@ steps:
       "[INFO] Generated:".
   - name: Translate JSON-derived MD with real LLM
     kind: cli
-    command: ol translate-md $OMNI_TMPDIR/omni_val/pipeline-md-formats/opp_json/source.md -s zh -t en -o $OMNI_TMPDIR/omni_val/pipeline-md-formats/ol_json -c Omni_Localizer/config/default.yaml
+    command: ol translate-md $OMNI_TMPDIR/omni_val/pipeline-md-formats/opp_json/source.md -s zh -t en -o $OMNI_TMPDIR/omni_val/pipeline-md-formats/ol_json -c tests/contract/fixtures/ol_config_hermetic.yaml
     timeout_seconds: 1200
     expect:
       exit_code: 0

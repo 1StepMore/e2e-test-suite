@@ -240,10 +240,10 @@ Content {i}.
         real_md = tmp_path / "real.md"
         real_md.write_text("# x\n\nbody\n", encoding="utf-8")
 
-        ol_root = Path(__file__).resolve().parent.parent / "Omni_Localizer"
-        config = ol_root / "config" / "default.yaml"
+        # suite#502: member source tree absent; use suite hermetic fixture.
+        config = Path(__file__).resolve().parent / "contract" / "fixtures" / "ol_config_hermetic.yaml"
         if not config.exists():
-            pytest.skip(f"OL default config not available at {config}")
+            pytest.skip(f"OL hermetic config not available at {config}")
 
         # 2026-06-21 T1: inject FAKE_LLM into subprocess env.
         env = os.environ.copy()

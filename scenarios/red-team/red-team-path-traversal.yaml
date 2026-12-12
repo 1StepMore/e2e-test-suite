@@ -41,7 +41,6 @@ steps:
       import sys
 
       os.environ["OPP_MCP_ALLOWED_DIRS"] = "$OMNI_TMPDIR"
-      sys.path.insert(0, "Omni_Pre_Processor/src")
       from opp.mcp.config import load_config
       from opp.mcp.common import _init_server
       _init_server(load_config())
@@ -73,7 +72,6 @@ steps:
       import sys
 
       os.environ["MCP_ALLOWED_DIRECTORIES"] = "$OMNI_TMPDIR"
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import LoadGlossaryInput, load_glossary
 
       result = asyncio.run(
@@ -99,7 +97,6 @@ steps:
       import sys
 
       os.environ["MCP_ALLOWED_DIRECTORIES"] = "$OMNI_TMPDIR"
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import SearchTMInput, search_tm
 
       result = asyncio.run(
@@ -129,7 +126,6 @@ steps:
       import sys
 
       os.environ["MCP_ALLOWED_DIRECTORIES"] = "$OMNI_TMPDIR"
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import VerifyTermsInput, verify_terms
 
       result = asyncio.run(
@@ -158,7 +154,6 @@ steps:
       import sys
 
       os.environ["ORF_MCP_ALLOWED_DIRS"] = "$OMNI_TMPDIR"
-      sys.path.insert(0, "Omni_Re_Formatter/src")
       import orf.mcp.common as common
       common.reset_config_and_validator()
       from orf.mcp.tools.apply_md import apply_md
@@ -188,7 +183,6 @@ steps:
       import sys
 
       os.environ["ORF_MCP_ALLOWED_DIRS"] = "$OMNI_TMPDIR"
-      sys.path.insert(0, "Omni_Re_Formatter/src")
       from docx import Document
       common_dir = "$OMNI_TMPDIR/omni-val-red-team"
       os.makedirs(common_dir, exist_ok=True)
@@ -229,7 +223,6 @@ steps:
 
       for key in ("ORF_MCP_ALLOWED_DIRS", "MCP_ALLOWED_DIRECTORIES"):
           os.environ.pop(key, None)
-      sys.path.insert(0, "Omni_Re_Formatter/src")
       import orf.mcp.common as common
       common.reset_config_and_validator()
       from orf.mcp.tools.apply_md import apply_md

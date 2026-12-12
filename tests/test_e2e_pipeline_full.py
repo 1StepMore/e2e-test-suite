@@ -79,7 +79,7 @@ MERIDIAN_PPTX = SUITE_ROOT / "scenarios" / "_fixtures" / "meridian_q1.pptx"
 OPP_SRC = SUITE_ROOT / "Omni_Pre_Processor" / "src"
 OL_SRC = SUITE_ROOT / "Omni_Localizer" / "src"
 ORF_SRC = SUITE_ROOT / "Omni_Re_Formatter" / "src"
-OL_DEFAULT_CONFIG = SUITE_ROOT / "Omni_Localizer" / "config" / "default.yaml"
+OL_DEFAULT_CONFIG = SUITE_ROOT / "config" / "default.yaml"
 
 SYNTHETIC_HTML_CONTENT = """<!DOCTYPE html>
 <html>
@@ -159,7 +159,8 @@ def _build_subprocess_env(
     )
     env["TRANSFORMERS_OFFLINE"] = "1"
     env["HF_HUB_OFFLINE"] = "1"
-    env["OPP_CONFIG_PATH"] = str(SUITE_ROOT / "Omni_Pre_Processor" / "config" / "default.yaml")
+    # OPP#200: suite fixture (member source tree absent in pure-consumer mode, suite#502)
+    env["OPP_CONFIG_PATH"] = str(SUITE_ROOT / "tests" / "contract" / "fixtures" / "opp_config.yaml")
     if not keep_fake_seams:
         env.pop("OMNI_TEST_FAKE_LLM", None)
         env.pop("OMNI_TEST_FAKE_PANDOC", None)
