@@ -183,21 +183,16 @@ def main() -> int:
             pat = resolve(pattern, ctx)
             abs_pat = pat if os.path.isabs(pat) else str(repo_root / pat)
             hits = sorted(glob.glob(abs_pat, recursive=True))[:50]
-        # 组合面 scenario 的产物落在 tier-1 沙箱（TMPDIR/omni_val/...），
-        # 必须复制进结果包，否则证据留在 /tmp 里、判读器看不见。
+        # 组合面 scenario 的产物落在本格的 TMPDIR（<格>/tmp/omni_val/...）。
+        # TMPDIR 已被指到结果包内，所以这些文件本来就在归档根下，直接登记即可，
+        # 不再复制一遍（复制只会让证据出现两份）。
         for pat_tpl in (cell.get("sandbox_copy") or []):
             pat = resolve(pat_tpl, {"out": str(art_dir)})
             if not os.path.isabs(pat):
                 pat = os.path.join(str(cell_tmp), pat)
             for src in glob.glob(pat, recursive=True):
-                srcp = Path(src)
-                if not srcp.is_file():
-                    continue
-                rel = srcp.relative_to(tempfile.gettempdir())
-                dst = art_dir / "sandbox" / rel
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(srcp, dst)
-                hits.append(str(dst))
+                if os.path.isfile(src):
+                    hits.append(src)
         hits = sorted(set(hits))[:80]
         (cell_dir / "artifacts.txt").write_text("\n".join(hits) + ("\n" if hits else ""), encoding="utf-8")
 
