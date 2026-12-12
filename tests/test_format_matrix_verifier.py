@@ -125,6 +125,54 @@ class TestSkipRules:
         assert "aspose" in reason.lower()
 
 
+class TestPDFEngineGate:
+    """PDF cells gate on a real PDF engine, not on pandoc (e2e#504).
+
+    pandoc's PDF writer shells out to pdflatex/xelatex, so a machine with
+    pandoc but no TeX distribution used to run every PDF cell straight into
+    ``'pdflatex' not found`` instead of skipping it. Each test below sets the
+    availability readings to one simulated environment.
+    """
+
+    @staticmethod
+    def _env(monkeypatch, *, weasyprint=False, pdflatex=False, xelatex=False,
+             pandoc=True):
+        for key, value in (
+            ("pandoc", pandoc),
+            ("weasyprint", weasyprint),
+            ("pdflatex", pdflatex),
+            ("xelatex", xelatex),
+        ):
+            monkeypatch.setitem(fmv.AVAILABILITY, key, value)
+
+    def test_no_engine_skips_with_install_hint(self, monkeypatch):
+        # The e2e#504 false red: pandoc present, no weasyprint, no LaTeX.
+        self._env(monkeypatch, pandoc=True)
+        reason = fmv._check_skip("docx", "pdf", "md")
+        assert reason is not None
+        assert "pdflatex" in reason or "texlive" in reason
+
+    def test_pdflatex_hit_does_not_skip(self, monkeypatch):
+        self._env(monkeypatch, pdflatex=True)
+        assert fmv._check_skip("docx", "pdf", "md") is None
+
+    def test_xelatex_hit_does_not_skip(self, monkeypatch):
+        self._env(monkeypatch, xelatex=True)
+        assert fmv._check_skip("docx", "pdf", "md") is None
+
+    def test_weasyprint_import_does_not_skip(self, monkeypatch):
+        self._env(monkeypatch, weasyprint=True)
+        assert fmv._check_skip("docx", "pdf", "md") is None
+
+    def test_pandoc_alone_never_satisfies_the_gate(self, monkeypatch):
+        # The regression itself: pandoc availability stood in for a PDF
+        # engine. It must not, even though pandoc is always "available"
+        # under the fake-pandoc seam.
+        self._env(monkeypatch, pandoc=True)
+        assert fmv._pdf_engine_available() is False
+        assert fmv._check_skip("docx", "pdf", "md") is not None
+
+
 class TestXLIFFPPTXGateIsPathAware:
     """md2pptx gates the MD path only.
 
