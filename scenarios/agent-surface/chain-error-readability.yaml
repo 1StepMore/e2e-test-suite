@@ -22,7 +22,6 @@ steps:
     kind: python
     command: |-
       import json, sys
-      sys.path.insert(0, "Omni_Re_Formatter/src")
       from orf.mcp.server import apply_md
       r = json.loads(apply_md(target_format="html", output_path="$OMNI_TMPDIR/omni-chain-readability/out.html"))
       assert r.get("success") is False, "expected denial"
@@ -41,7 +40,6 @@ steps:
     kind: python
     command: |-
       import json, os, sys
-      sys.path.insert(0, "Omni_Re_Formatter/src")
       os.makedirs("$OMNI_TMPDIR/omni-chain-readability", exist_ok=True)
       open("$OMNI_TMPDIR/omni-chain-readability/sample.md", "w", encoding="utf-8").write("# hello\n\nworld\n")
       from orf.mcp.server import apply_md
@@ -63,7 +61,6 @@ steps:
     kind: python
     command: |-
       import sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import TranslateInput
       try:
           TranslateInput(source_lang="en", target_lang="zh")

@@ -170,7 +170,7 @@ def _write_cli_failure_wrapper(
 
 # MD path calls load_config() AFTER the fake-LLM seam, so the config
 # must be resolvable from the subprocess CWD.
-OL_CONFIG_PATH = SUITE_ROOT / "Omni_Localizer" / "config" / "default.yaml"
+OL_CONFIG_PATH = SUITE_ROOT / "config" / "default.yaml"
 
 
 # ---------------------------------------------------------------------------

@@ -33,9 +33,12 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.metadata as md
+import json
 import re
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
 from typing import Any
 
@@ -68,6 +71,24 @@ OL_TOOLS = ROOT / "Omni_Localizer" / "src" / "ol_mcp" / "tools.py"
 ORF_SERVER = ROOT / "Omni_Re_Formatter" / "src" / "orf" / "mcp" / "server.py"
 SUITE_SERVER = ROOT / "omni_mcp" / "server.py"
 SYNC = ROOT / "scripts" / "sync_version_docs.py"
+
+#: The three member repos, in report order. Since #502 they are consumed as
+#: PUBLISHED releases (pinned in pyproject.toml), so their source trees are
+#: optional in this workspace.
+MEMBER_DIRS: tuple[str, ...] = (
+    "Omni_Pre_Processor",
+    "Omni_Localizer",
+    "Omni_Re_Formatter",
+)
+#: module key -> PyPI distribution name (version truth without a source tree).
+MEMBER_DISTS: dict[str, str] = {
+    "opp": "omni-pre-processor",
+    "ol": "omni-localizer",
+    "orf": "omni-re-formatter",
+}
+#: Frozen MCP schema fixtures are the contract source of truth for tool
+#: counts (tests/contract/test_mcp_schemas.py compares against them).
+CONTRACT_FIXTURES = TESTS / "contract" / "fixtures"
 
 #: Exact first line of the generated report; ``--check`` requires the prefix.
 HEADER = (
@@ -108,7 +129,7 @@ SERVER_MODULE = {
 
 #: OL infra imports are wiring, not tool surface — but the synthetic fixture
 #: in tests/test_doc_inventory.py counts them. Resolution: when the file
-#: carries ``# noqa: E402`` markers (the real repo's tool re-export block),
+#: carries ``noqa: E402`` markers (the real repo's tool re-export block),
 #: only those lines count; otherwise (the test fixture, which has no marker)
 #: every single-line ``from ol_mcp.X import ...`` counts. Both give 21 on
 #: their respective inputs.
@@ -148,7 +169,7 @@ def count_tool_registry(path: Path) -> int:
 
     Single-line ``from ol_mcp.<mod> import a, b`` statements (no
     parenthesized continuation). When the file marks its tool re-export block
-    with ``# noqa: E402`` comments (the real repo), only those lines count;
+    with ``noqa: E402`` comments (the real repo), only those lines count;
     otherwise (the test fixture, which has no marker) every single-line
     import counts. Registry keys are literal ``TOOL_REGISTRY["name"]`` keys.
     """
@@ -193,6 +214,50 @@ def count_input_formats(path: Path) -> int:
     if block is None:
         return 0
     return len(set(_INPUT_FORMAT_TOKEN_RE.findall(block.group(1))))
+
+
+def count_contract_tools(path: Path) -> int | None:
+    """Count MCP tools in a frozen contract fixture (``*_mcp_schemas.json``).
+
+    The fixtures are the contract source of truth (``test_mcp_schemas.py``
+    compares the live servers against them), so they are the correct tool-count
+    authority when the member source tree is not checked out. ``None`` when the
+    fixture is absent or unreadable (caller reports SKIP, never a guessed 0).
+    """
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(read_text(path))
+    except (json.JSONDecodeError, ValueError):
+        return None
+    if not isinstance(data, list):
+        return None
+    return sum(1 for item in data if isinstance(item, dict) and "name" in item)
+
+
+def installed_opp_input_formats() -> int | None:
+    """OPP input-format count from the INSTALLED release, or ``None``.
+
+    Reads the same capability payload the MCP server advertises
+    (``get_capabilities`` is async). Used only when the member source tree is
+    absent; any import/attribute mismatch degrades to ``None`` (the caller
+    prints SKIP[no-source-tree] instead of inventing a number).
+    """
+    try:
+        import asyncio
+
+        from opp.mcp.tools.get_capabilities import get_capabilities
+    except Exception:  # noqa: BLE001 - any import failure means "not available"
+        return None
+    try:
+        result = asyncio.run(get_capabilities())
+    except Exception:  # noqa: BLE001 - degrade, never fail the gate on this
+        return None
+    content = result.get("content") if isinstance(result, dict) else None
+    formats = content.get("input_formats") if isinstance(content, dict) else None
+    if not isinstance(formats, list):
+        return None
+    return len(set(formats))
 
 
 # ---------------------------------------------------------------------------
@@ -381,13 +446,38 @@ _MODULE_DOC_DIRS: tuple[tuple[str, str], ...] = (
 )
 
 
-def _fail(failures: list[str], rel: str, module: str, claimed: int, expected: int) -> None:
+def _module_total(source: dict[str, int | None]) -> int | None:
+    """OPP+OL+ORF total, or ``None`` when any member count is unavailable."""
+    values = [source.get("opp"), source.get("ol"), source.get("orf")]
+    if any(v is None for v in values):
+        return None
+    return sum(v for v in values if v is not None)
+
+
+def _all_total(source: dict[str, int | None]) -> int | None:
+    """Module total + suite tools, or ``None`` when either part is unknown."""
+    total = _module_total(source)
+    suite = source.get("suite")
+    if total is None or suite is None:
+        return None
+    return total + suite
+
+
+def _fail(
+    failures: list[str], rel: str, module: str, claimed: int, expected: int | None
+) -> None:
+    if expected is None:
+        return  # source count unavailable (no checkout, no fixture) -> already SKIPped
     if claimed != expected:
         failures.append(f"{rel} claims {module} {claimed} tools, source truth is {expected}")
 
 
-def _check_module_sum(failures: list[str], rel: str, text: str, source: dict[str, int]) -> None:
-    total = source["opp"] + source["ol"] + source["orf"]
+def _check_module_sum(
+    failures: list[str], rel: str, text: str, source: dict[str, int | None]
+) -> None:
+    total = _module_total(source)
+    if total is None:
+        return
     for m in _MODULE_SUM_RE.finditer(text):
         opp_c, ol_c, orf_c, total_c = (int(g) for g in m.groups())
         _fail(failures, rel, "opp", opp_c, source["opp"])
@@ -396,9 +486,12 @@ def _check_module_sum(failures: list[str], rel: str, text: str, source: dict[str
         _fail(failures, rel, "total", total_c, total)
 
 
-def check_claim_sites(root: Path, source: dict[str, int], failures: list[str]) -> None:
+def check_claim_sites(
+    root: Path, source: dict[str, int | None], failures: list[str]
+) -> None:
     """Verify every tool-count claim in the drift-prone docs matches source truth."""
-    total = source["opp"] + source["ol"] + source["orf"]
+    total = _module_total(source)
+    all_total = _all_total(source)
 
     # Suite README.md + AGENTS.md: "### OPP MCP Server (9 tools)".
     for rel in ("README.md", "AGENTS.md"):
@@ -522,7 +615,7 @@ def check_claim_sites(root: Path, source: dict[str, int], failures: list[str]) -
             all_c, module_c, suite_c = (int(g) for g in m.groups())
             _fail(failures, "AGENTS.md", "module", module_c, total)
             _fail(failures, "AGENTS.md", "suite", suite_c, source["suite"])
-            _fail(failures, "AGENTS.md", "total", all_c, total + source["suite"])
+            _fail(failures, "AGENTS.md", "total", all_c, all_total)
 
     # docs/agent-pipeline-guide.md: suite row + module/all totals.
     path = root / "docs" / "agent-pipeline-guide.md"
@@ -533,7 +626,7 @@ def check_claim_sites(root: Path, source: dict[str, int], failures: list[str]) -
         for m in _GUIDE_MODULE_TOTAL_RE.finditer(text):
             _fail(failures, "docs/agent-pipeline-guide.md", "module", int(m.group(1)), total)
         for m in _GUIDE_ALL_TOTAL_RE.finditer(text):
-            _fail(failures, "docs/agent-pipeline-guide.md", "total", int(m.group(1)), total + source["suite"])
+            _fail(failures, "docs/agent-pipeline-guide.md", "total", int(m.group(1)), all_total)
 
     # docs/archive/SUITE_EXPECTATIONS.md: "7 + 21 + 6 = 34 tools" sum form
     # (frozen snapshot, archived 2026-10-30 — check retained so the archive
@@ -585,29 +678,48 @@ _MODULE_README_TOOL_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 
 
-def _module_pyproject_version(root: Path, module_dir: str) -> str | None:
-    """Return ``version`` from ``<module_dir>/pyproject.toml`` (or None)."""
+def _module_pyproject_version(root: Path, module_dir: str, mod: str) -> str | None:
+    """Version truth for a member module.
+
+    Source tree first (``<module_dir>/pyproject.toml``) when checked out;
+    otherwise the INSTALLED release (``importlib.metadata``) is the truth,
+    because the suite consumes published releases since #502. ``None`` when
+    neither is available.
+    """
     pyproject = root / module_dir / "pyproject.toml"
-    if not pyproject.exists():
+    if pyproject.exists():
+        m = re.search(r'^version\s*=\s*"([^"]+)"', read_text(pyproject), re.MULTILINE)
+        return m.group(1) if m else None
+    try:
+        return md.version(MEMBER_DISTS[mod])
+    except md.PackageNotFoundError:
         return None
-    m = re.search(r'^version\s*=\s*"([^"]+)"', read_text(pyproject), re.MULTILINE)
-    return m.group(1) if m else None
 
 
-def check_module_docs(root: Path, source: dict[str, int], failures: list[str]) -> None:
+def check_module_docs(
+    root: Path, source: dict[str, int | None], failures: list[str]
+) -> int:
     """Module-doc claim sites (issue #10): tool counts + self-declared version.
 
     Scans ``Omni_*/docs/**/*.md`` for the four tool-count shapes and each module
-    README for the two prose shapes. The module (opp/ol/orf) is derived from the
-    enclosing directory, so a stale count anywhere under a module doc tree maps
-    to the right source-truth counter. Also validates the narrow
-    ``vX.Y.Z ... (matches `pyproject.toml`)`` self-declared version claim against
-    that module's ``pyproject.toml`` (only that form; ordinary version mentions
-    are not policed). Missing module docs / pyproject files are skipped.
+    README for the two prose shapes, when a member doc tree is present. The
+    module (opp/ol/orf) is derived from the enclosing directory, so a stale count
+    anywhere under a module doc tree maps to the right source-truth counter. Also
+    validates the narrow ``vX.Y.Z ... (matches `pyproject.toml`)`` self-declared
+    version claim against that module's version (source tree first, then the
+    installed release; only that form is policed).
+
+    Since #502 the member repos own their documentation: with no member doc tree
+    in the workspace this prints one SKIP line and returns the number skipped.
     """
+    scanned = False
     for module_dir, mod in _MODULE_DOC_DIRS:
-        version = _module_pyproject_version(root, module_dir)
         docs = root / module_dir / "docs"
+        readme = root / module_dir / "README.md"
+        if not (docs.is_dir() or readme.exists()):
+            continue
+        scanned = True
+        version = _module_pyproject_version(root, module_dir, mod)
         if docs.is_dir():
             for path in sorted(docs.rglob("*.md")):
                 rel = path.relative_to(root).as_posix()
@@ -622,13 +734,16 @@ def check_module_docs(root: Path, source: dict[str, int], failures: list[str]) -
                                 f"{rel} claims version v{m.group(1)} "
                                 f"(matches pyproject.toml), actual is {version}"
                             )
-        readme = root / module_dir / "README.md"
         if readme.exists():
             rel = readme.relative_to(root).as_posix()
             text = read_text(readme)
             for pattern in _MODULE_README_TOOL_PATTERNS:
                 for m in pattern.finditer(text):
                     _fail(failures, rel, mod, int(m.group(1)), source[mod])
+    if not scanned:
+        print("  member-repo docs: SKIP[owned by member repos since #502]")
+        return 1
+    return 0
 
 
 # ---------------------------------------------------------------------------
@@ -726,8 +841,8 @@ def check_scenarios(root: Path, failures: list[str]) -> None:
 _INPUT_FORMAT_CLAIM_SITES: tuple[str, ...] = (
     "AGENTS.md",
     "README.md",
-    "Omni_Pre_Processor/AGENTS.md",
-    "Omni_Pre_Processor/README.md",
+    # Omni_Pre_Processor/{AGENTS,README}.md removed from scope in #502: member
+    # docs are owned by the member repos (see check_module_docs SKIP line).
     "docs/PRD.md",
     # docs/OPP_EXPECTATIONS.md + docs/master-validation-template.md removed
     # 2026-10-30: both archived (frozen history, not live claim sites).
@@ -736,17 +851,27 @@ _INPUT_FORMAT_CLAIM_SITES: tuple[str, ...] = (
 _INPUT_FORMAT_CLAIM_RE = re.compile(r"(\d+)\s+input formats")
 
 
-def check_input_formats(root: Path, failures: list[str]) -> None:
-    """Gate ``<N> input formats`` claims against ``get_capabilities.py``.
+def check_input_formats(root: Path, failures: list[str]) -> int:
+    """Gate ``<N> input formats`` claims against OPP's advertised capabilities.
 
-    Skipped (report-only) when the authority file is absent — a suite checkout
-    with sub-repos missing must not fail on a number it cannot derive.
+    Source tree first (``get_capabilities.py``); without it the INSTALLED
+    ``omni-pre-processor`` release is the authority (#502). ``SKIP[no-source-tree]``
+    (return 1) when neither is available, never a guessed number.
     """
-    source = count_input_formats(root / OPP_CAPABILITIES.relative_to(ROOT))
-    if source == 0:
-        print("  OPP input formats: authority absent -> skip (report-only)")
-        return
-    print(f"  OPP input formats: {source} (from get_capabilities.py)")
+    authority = root / OPP_CAPABILITIES.relative_to(ROOT)
+    if authority.exists():
+        source = count_input_formats(authority)
+        origin = "get_capabilities.py"
+    else:
+        source = installed_opp_input_formats()
+        origin = "installed omni-pre-processor"
+    if not source:
+        print(
+            "  OPP input formats: SKIP[no-source-tree] — no member checkout and "
+            "the installed opp package exposes no capability payload"
+        )
+        return 1
+    print(f"  OPP input formats: {source} (from {origin})")
     for rel in _INPUT_FORMAT_CLAIM_SITES:
         path = root / rel
         if not path.exists():
@@ -757,6 +882,7 @@ def check_input_formats(root: Path, failures: list[str]) -> None:
                     f"{rel}: claims {m.group(1)} input formats, actual is "
                     f"{source} — OPP's get_capabilities.py is the authority"
                 )
+    return 0
 
 
 def check_test_matrix(root: Path, failures: list[str]) -> None:
@@ -787,12 +913,26 @@ def check_test_matrix(root: Path, failures: list[str]) -> None:
             failures.append("reports/ulw-loop-design.md must carry '(--collect-only; canonical: 14)'")
 
 
-def check_version_sync(root: Path, failures: list[str]) -> None:
-    """Delegate version-doc sync to scripts/sync_version_docs.py --check."""
+def _member_pyproject_missing(root: Path) -> bool:
+    """True when at least one member source tree (its pyproject) is absent."""
+    return any(
+        not (root / member / "pyproject.toml").exists() for member in MEMBER_DIRS
+    )
+
+
+def check_version_sync(root: Path, failures: list[str]) -> str | None:
+    """Delegate version-doc sync to scripts/sync_version_docs.py --check.
+
+    Returns the SKIP reason when the sync cannot be evaluated because the member
+    source trees are absent (#502 pure-consumer layout): the delegate reads
+    ``Omni_*/pyproject.toml`` and crashes without them. That is reported as
+    ``SKIP[no-source-tree]`` (never a red) while any OTHER failing exit stays a
+    real failure. Returns ``None`` otherwise.
+    """
     sync = root / "scripts" / "sync_version_docs.py"
     if not sync.exists():
         print("  scripts/sync_version_docs.py: absent -> warn-skip")
-        return
+        return None
     try:
         proc = subprocess.run(
             [sys.executable, str(sync), "--check"],
@@ -803,12 +943,24 @@ def check_version_sync(root: Path, failures: list[str]) -> None:
         )
     except (subprocess.SubprocessError, OSError) as exc:
         failures.append(f"scripts/sync_version_docs.py --check could not run: {exc}")
-        return
+        return None
     if proc.returncode != 0:
+        combined = (proc.stdout or "") + (proc.stderr or "")
+        if (
+            _member_pyproject_missing(root)
+            and "FileNotFoundError" in combined
+            and "pyproject.toml" in combined
+        ):
+            print(
+                "  version sync: SKIP[no-source-tree] — member pyproject.toml "
+                "absent; version truth is the installed releases / pyproject pins"
+            )
+            return "no-source-tree"
         failures.append(
             f"scripts/sync_version_docs.py --check failed (rc={proc.returncode}): "
             f"{(proc.stdout or proc.stderr).strip()}"
         )
+    return None
 
 
 def check_stray(root: Path, failures: list[str]) -> None:
@@ -1039,6 +1191,62 @@ _MODULE_SRC = "src"
 #: (``mcp/config.py`` lives at ``src/opp/mcp/config.py``).
 _MODULE_PKGS = ("opp", "ol", "orf", "ol_mcp")
 
+#: Member-repo assets referenced with a suite-relative spelling that are NOT
+#: shipped in the installed releases. With no member checkout they cannot be
+#: verified; #502 gives their ownership back to the member repos.
+_MEMBER_ASSET_TOKENS = frozenset({
+    "docs/API.md",               # member docs/API.md (OPP / OL / ORF)
+    "config/default.yaml",       # suite-owned copy of the member config (#502)
+    "opp_agent/SKILL.md",        # OPP agent skill (source tree only)
+    "scripts/coverage_matrix.py",  # Omni_Pre_Processor script, referenced suite-relative
+})
+#: First path segments that only exist inside a member source tree.
+_MEMBER_TOP_SEGMENTS = frozenset({
+    "opp", "ol", "orf", "ol_mcp", "ol_config", "ol_lqa", "ol_pool", "ol_md",
+    "ol_core", "cli", "commands", "mcp", "opp_agent",
+})
+
+
+def _member_tree_absent(root: Path, member: str) -> bool:
+    return not (root / member).is_dir()
+
+
+def _installed_member_roots() -> tuple[Path, ...]:
+    """Import roots of the installed member releases (source-tree substitute).
+
+    ``site-packages`` resolves paths written as ``opp/...`` / ``ol_mcp/...``;
+    each package's own root resolves package-internal spellings such as
+    ``mcp/config.py`` or ``commands/extract.py``. Empty when nothing is installed.
+    """
+    try:
+        purelib = Path(sysconfig.get_paths()["purelib"])
+    except (KeyError, OSError):
+        return ()
+    roots = [purelib]
+    for pkg in ("opp", "ol", "orf", "ol_mcp"):
+        candidate = purelib / pkg
+        if candidate.is_dir():
+            roots.append(candidate)
+    return tuple(roots)
+
+
+def _unverifiable_member_path(root: Path, token: str) -> bool:
+    """True when *token* points into a member repo that is not checked out.
+
+    Only used for tokens that already failed to resolve: with the member trees
+    gone (#502) a member-owned path can no longer be checked here, so it is
+    reported as SKIP instead of a false dead-path failure. Suite-owned dead
+    tokens (e.g. a bare ``src/...`` path) still return False and stay failures.
+    """
+    for member in _MODULE_ROOTS:
+        if token == member or token.startswith(member + "/"):
+            return _member_tree_absent(root, member)
+    if any((root / member).is_dir() for member in _MODULE_ROOTS):
+        return False  # at least one checkout present: normal resolution applies
+    if token in _MEMBER_ASSET_TOKENS:
+        return True
+    return token.split("/", 1)[0] in _MEMBER_TOP_SEGMENTS
+
 
 def _is_path_token(token: str) -> bool:
     """A backticked token looks like a repo path iff it resolves to a file-ish
@@ -1069,10 +1277,20 @@ def _is_path_token(token: str) -> bool:
 
 def _resolve_token(root: Path, token: str) -> Path | None:
     """Resolve a path token: repo-root first, then each module root
-    (``<module>/`` and ``<module>/src/<pkg>/``)."""
+    (``<module>/`` and ``<module>/src/<pkg>/``).
+
+    When the member source trees are not checked out (#502 pure-consumer
+    layout) their INSTALLED releases are the member tree, so the same token is
+    tried against the import roots of the installed packages.
+    """
     for base in (root, *(root / m for m in _MODULE_ROOTS)):
         for prefix in ("", _MODULE_SRC, *(f"{_MODULE_SRC}/{p}" for p in _MODULE_PKGS)):
             candidate = (base / prefix / token).resolve()
+            if candidate.exists():
+                return candidate
+    if not any((root / m).is_dir() for m in _MODULE_ROOTS):
+        for base in _installed_member_roots():
+            candidate = (base / token).resolve()
             if candidate.exists():
                 return candidate
     return None
@@ -1123,14 +1341,19 @@ def _strip_line_ref(token: str) -> str:
     return _LINE_REF_RE.sub("", token).strip()
 
 
-def check_referential(root: Path, failures: list[str]) -> None:
+def check_referential(root: Path, failures: list[str]) -> int:
     """Gate B — referential integrity (the context-rot gate).
 
     For every maintained instruction doc: (1) every relative Markdown link
     target resolves to an existing file or directory; (2) every backticked
     repo-path token resolves relative to the repo root. Anchors, URLs, globs,
     templates, env vars, and virtualenv internals are skipped.
+
+    Member-repo-owned paths that cannot be resolved without a member checkout
+    are counted and reported once as SKIP[no-source-tree] (returns the count),
+    never as dead paths.
     """
+    skipped = 0
     for rel in REFERENTIAL_SCOPE:
         path = root / rel
         if not path.exists():
@@ -1155,6 +1378,9 @@ def check_referential(root: Path, failures: list[str]) -> None:
                 continue
             resolved = (path.parent / target).resolve()
             if not resolved.exists():
+                if _unverifiable_member_path(root, target):
+                    skipped += 1
+                    continue
                 failures.append(f"{rel}: broken link -> {target}")
 
         # (2) Backticked repo-path tokens (only path-shaped tokens, see
@@ -1184,7 +1410,16 @@ def check_referential(root: Path, failures: list[str]) -> None:
             if re.fullmatch(r"validation-runs/\d{8}-\d{6}(?:/.+)?", token):
                 continue
             if _resolve_token(root, token) is None:
+                if _unverifiable_member_path(root, token):
+                    skipped += 1
+                    continue
                 failures.append(f"{rel}: dead path token -> `{token}`")
+    if skipped:
+        print(
+            f"  referential: SKIP[no-source-tree] — {skipped} member-repo path(s) "
+            "not verifiable without member source trees (owned by member repos since #502)"
+        )
+    return skipped
 
 
 def check_line_claims(root: Path, failures: list[str]) -> None:
@@ -1260,10 +1495,13 @@ def check_governance_drift(root: Path, failures: list[str]) -> None:
     # <-> README/AGENTS/PROJECT_STATUS version tables. Full assertion lives in
     # scripts/sync_version_docs.py --check (delegated, same as pre-convergence).
     da: list[str] = []
-    check_version_sync(root, da)
+    da_skip = check_version_sync(root, da)
     for f in da:
         failures.append(f"D-A (version consistency): {f}")
-    print(f"    D-A version consistency: {'ok' if not da else f'{len(da)} issue(s)'}")
+    if da_skip:
+        print(f"    D-A version consistency: SKIP[{da_skip}]")
+    else:
+        print(f"    D-A version consistency: {'ok' if not da else f'{len(da)} issue(s)'}")
 
     # D-B — count truth: check_claim_sites / check_scenarios /
     # check_input_formats / check_test_matrix already ran earlier in the
@@ -1562,10 +1800,13 @@ def _check_doc_arch(root: Path, failures: list[str]) -> None:
 def run_check(root: Path) -> list[str]:
     """Run all --check gates; return the list of human-readable failures."""
     failures: list[str] = []
+    skipped = 0
     print("doc_inventory --check")
 
-    # 1. Source truth (computed from the MCP source files, never hardcoded).
-    source: dict[str, int] = {}
+    # 1. Source truth. Member source files first when checked out; otherwise the
+    # frozen contract fixtures (#502: published releases are consumed, and
+    # tests/contract/test_mcp_schemas.py keeps the fixtures authoritative).
+    source: dict[str, int | None] = {}
     src_paths = {
         "opp": root / "Omni_Pre_Processor" / "src" / "opp" / "mcp" / "server.py",
         "ol": root / "Omni_Localizer" / "src" / "ol_mcp" / "tools.py",
@@ -1580,27 +1821,38 @@ def run_check(root: Path) -> list[str]:
         if path.exists():
             source[key] = counters[key](path)
         else:
-            source[key] = 0
-            print(f"  source {key}: {path.relative_to(root)} missing -> 0")
+            fixture = root / "tests" / "contract" / "fixtures" / f"{key}_mcp_schemas.json"
+            source[key] = count_contract_tools(fixture)
+            if source[key] is None:
+                print(
+                    f"  source {key}: SKIP[no-source-tree] — no member checkout and "
+                    f"no contract fixture ({fixture.relative_to(root)})"
+                )
+                skipped += 1
+            else:
+                print(
+                    f"  source {key}: {source[key]} (contract fixture; "
+                    "member source tree absent)"
+                )
     suite_path = root / "omni_mcp" / "server.py"
     if suite_path.exists():
         source["suite"] = count_tool_schemas(suite_path)
     else:
         source["suite"] = 0
         print(f"  source suite: {suite_path.relative_to(root)} missing -> 0")
-    total = source["opp"] + source["ol"] + source["orf"]
+    total = _module_total(source)
     print(
         f"SOURCE: OPP={source['opp']} OL={source['ol']} ORF={source['orf']} "
-        f"module={total} suite={source['suite']} all={total + source['suite']}"
+        f"module={total} suite={source['suite']} all={_all_total(source)}"
     )
 
     # 2. Claim sites vs source truth.
     check_claim_sites(root, source, failures)
 
     # 2b. Module-doc claim sites (tool counts + self-declared version, issue #10).
-    check_module_docs(root, source, failures)
+    skipped += check_module_docs(root, source, failures)
 
-    check_input_formats(root, failures)
+    skipped += check_input_formats(root, failures)
 
     # 3. Scenario count + input formats (skipped when scenarios/ absent).
     check_scenarios(root, failures)
@@ -1609,7 +1861,8 @@ def run_check(root: Path) -> list[str]:
     check_test_matrix(root, failures)
 
     # 7. Version sync (delegate).
-    check_version_sync(root, failures)
+    if check_version_sync(root, failures):
+        skipped += 1
 
     # 8. Stray files: test_bug_* in tests/ + document samples in the suite root.
     check_stray(root, failures)
@@ -1622,7 +1875,7 @@ def run_check(root: Path) -> list[str]:
     check_archive(root, failures)
 
     # 11. Referential integrity (links + repo-path tokens in instruction docs).
-    check_referential(root, failures)
+    skipped += check_referential(root, failures)
 
     # 12. Skill line-count claims vs actual (omni-docmap SKILL.md).
     check_line_claims(root, failures)
@@ -1649,6 +1902,8 @@ def run_check(root: Path) -> list[str]:
     # 15. Cross-repo documentation playbook pin (e2e-test-suite#254).
     _check_doc_arch(root, failures)
 
+    if skipped:
+        print(f"SKIPPED: {skipped} check(s) could not run (see SKIP lines above)")
     return failures
 
 

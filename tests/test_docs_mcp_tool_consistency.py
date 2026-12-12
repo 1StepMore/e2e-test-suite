@@ -19,6 +19,7 @@ Levels verified:
        Omni_Re_Formatter/AGENTS.md
 """
 
+import importlib.util
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -30,6 +31,40 @@ from opp.mcp.server import _TOOL_SCHEMAS
 from orf.mcp.server import _TOOL_DISPATCH
 
 SUITE_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
+
+_MEMBER_REPO: Final[dict[str, str]] = {
+    "opp": "Omni_Pre_Processor (OPP)",
+    "ol_mcp": "Omni_Localizer (OL)",
+    "orf": "Omni_Re_Formatter (ORF)",
+}
+
+
+def _member_module_root(module: str) -> Path:
+    """Return the installed package root, or skip a member-repo doc check.
+
+    The per-module AGENTS.md is a repository document. Since suite#502 the
+    suite consumes pinned PyPI releases and no longer checks out the member
+    source trees, so the document is not available here. The check is skipped
+    (never silently deleted) instead of being pointed at a nonexistent path.
+    """
+    repo = _MEMBER_REPO[module]
+    spec = importlib.util.find_spec(module)
+    if spec is None or not spec.submodule_search_locations:
+        pytest.skip(
+            f"{repo}: package {module!r} is not installed; the suite has no "
+            "member source tree since #502; restore once the pinned release is "
+            "installed."
+        )
+    root = Path(next(iter(spec.submodule_search_locations)))
+    if not (root / "AGENTS.md").exists():
+        pytest.skip(
+            f"{repo}: AGENTS.md is a repository document and is not shipped in "
+            "the installed PyPI release; the suite workspace no longer contains "
+            "the member source tree since #502; restore by checking out the "
+            "member repo (or shipping AGENTS.md) and re-running."
+        )
+    return root
+
 
 # Canonical tool lists derived from the live registries (single source of truth).
 CANONICAL: Final[dict[str, set[str]]] = {
@@ -397,19 +432,19 @@ class TestDocsMcpToolConsistency:
     def test_opp_agents_md(self) -> None:
         """OPP AGENTS.md MCP tools section matches canonical (either style)."""
         self._assert_module_agents_doc(
-            "OPP AGENTS.md", "opp-mcp-server", SUITE_ROOT / "Omni_Pre_Processor"
+            "OPP AGENTS.md", "opp-mcp-server", _member_module_root("opp")
         )
 
     def test_ol_agents_md(self) -> None:
         """OL AGENTS.md MCP tools section matches canonical (either style)."""
         self._assert_module_agents_doc(
-            "OL AGENTS.md", "ol-mcp", SUITE_ROOT / "Omni_Localizer"
+            "OL AGENTS.md", "ol-mcp", _member_module_root("ol_mcp")
         )
 
     def test_orf_agents_md(self) -> None:
         """ORF AGENTS.md MCP tools section matches canonical (either style)."""
         self._assert_module_agents_doc(
-            "ORF AGENTS.md", "orf-mcp-server", SUITE_ROOT / "Omni_Re_Formatter"
+            "ORF AGENTS.md", "orf-mcp-server", _member_module_root("orf")
         )
 
     # --- Issue #242: dual-style samples (positive + negative) ---

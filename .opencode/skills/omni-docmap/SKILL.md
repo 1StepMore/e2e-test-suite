@@ -31,7 +31,7 @@ All paths are relative to the project root `/mnt/d/贯维/Omni_Suite`. Each entr
 | `README.md` | ~382 | All users | Project overview, pipeline selection strategy, format support matrix, Git submodule notes, environment | Version bumps, pipeline changes, new formats, env changes |
 | `AGENTS.md` | ~183 | AI Agents | §0 safety & precedence, role routing (`.agents/roles/`), per-module cheat sheet, MCP server/tool inventory pointers, commands, pre-commit hooks, validation loop | MCP tool changes, CLI changes, version bumps, env var changes, new formats, role/expectation changes |
 | `CHANGELOG.md` | ~272 | All devs | Suite-level changelog (Unreleased + released versions) | Every change — always add an entry |
-| `COMPATIBILITY.md` | ~31 | All devs | Suite↔submodule version compatibility matrix | Version bumps of any module |
+| `COMPATIBILITY.md` | ~49 | All devs | Suite↔submodule version compatibility matrix | Version bumps of any module |
 | `CONTRIBUTING.md` | ~172 | Contributors | PR workflow, branch naming, test expectations, doc update requirements | Process changes, CI changes |
 | `SETUP.md` | ~260 | Developers | Phase 1 setup guide for real LLM integration tests (API keys, config, OpenAI-compatible endpoint triple) | API key changes, env var changes, setup process changes |
 | `PROJECT_STATUS.md` | ~228 | First file to read | Project snapshot: versions, test matrix health, recent fixes, platform notes, canonical-doc pointer table | Version bumps, test health changes, architecture changes |

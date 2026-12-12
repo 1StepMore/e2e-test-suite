@@ -45,7 +45,7 @@ _VENV_PYTHON = _SUITE_ROOT / ".venv_ol" / "bin" / "python"
 _RUN_PIPELINE = _SUITE_ROOT / "scripts" / "run_pipeline.py"
 _OMNI_LOCALIZER_SRC = _SUITE_ROOT / "Omni_Localizer" / "src"
 _OMNI_LOCALIZER_ENV = _SUITE_ROOT / "Omni_Localizer" / ".env"
-_DEFAULT_CONFIG = _SUITE_ROOT / "Omni_Localizer" / "config" / "local.yaml"
+_DEFAULT_CONFIG = _SUITE_ROOT / "config" / "local.yaml"
 _DEFAULT_FIXTURE = _SUITE_ROOT / "scenarios" / "_fixtures" / "haier_ch2_zh.docx"
 _OMO_RUNS_DIR = _SUITE_ROOT / "test_artifacts" / "omo_runs"
 

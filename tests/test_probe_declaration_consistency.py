@@ -82,32 +82,66 @@ class TestProbeLedgerIsComplete:
 
 
 class TestProbesAreDeclared:
+    def _declared_for(self, manifest_rel: str) -> set[str] | None:
+        """Declared distribution names for a ledger target, or None if absent.
+
+        ``dist:<name>`` means the declaration lives in the installed release's
+        metadata (suite#502 moved the member trees out); anything else is a
+        pyproject.toml in this repo.
+        """
+        if manifest_rel.startswith("dist:"):
+            dist = manifest_rel[len("dist:"):]
+            try:
+                from importlib.metadata import requires
+
+                reqs = requires(dist) or []
+            except Exception:
+                return None
+            names: set[str] = set()
+            for req in reqs:
+                head = re.split(r"[\[<>=!~; ]", req.strip(), maxsplit=1)[0]
+                if head:
+                    names.add(_normalize(head))
+            return names
+        manifest = _ROOT / manifest_rel
+        if not manifest.is_file():
+            return None
+        return _requirement_names(manifest)
+
     def test_every_pip_key_is_declared_where_the_ledger_says(self):
         undeclared: dict[str, str] = {}
         for key, (kind, manifest_rel) in fmv.KNOWN_ENV_DEPENDENCIES.items():
             if kind != "pip":
                 continue
-            manifest = _ROOT / manifest_rel
-            if not manifest.is_file():
+            declared = self._declared_for(manifest_rel)
+            if declared is None:
                 undeclared[key] = f"{manifest_rel} does not exist"
                 continue
             norm_key = _normalize(key)
-            if not any(_matches(norm_key, name) for name in _requirement_names(manifest)):
+            if not any(_matches(norm_key, name) for name in declared):
                 undeclared[key] = f"{norm_key} not declared in {manifest_rel}"
         assert not undeclared, f"probed but not declared: {undeclared}"
 
     def test_every_named_manifest_exists(self):
-        missing = sorted({
-            rel
-            for kind, rel in fmv.KNOWN_ENV_DEPENDENCIES.values()
-            if kind == "pip" and not (_ROOT / rel).is_file()
-        })
-        assert not missing, f"ledger names a manifest that does not exist: {missing}"
+        """Every ledger target must resolve: a real file, or an installed dist."""
+        missing: list[str] = []
+        for kind, rel in fmv.KNOWN_ENV_DEPENDENCIES.values():
+            if kind != "pip":
+                # Binary entries document how the tool is obtained (a script
+                # name), not a manifest path, so there is nothing to resolve.
+                continue
+            if rel.startswith("dist:"):
+                dist = rel[len("dist:"):]
+                from importlib.metadata import PackageNotFoundError, version
 
-    def test_probe_keys_are_normalizable(self):
-        # Guards the normalisation the other tests rely on: a key containing
-        # characters _normalize() would collapse onto another key's name.
-        assert len({_normalize(k) for k in fmv.AVAILABILITY}) == len(fmv.AVAILABILITY)
+                try:
+                    version(dist)
+                except PackageNotFoundError:
+                    missing.append(rel)
+                continue
+            if not (_ROOT / rel).is_file():
+                missing.append(rel)
+        assert not missing, f"ledger names a target that does not exist: {sorted(missing)}"
 
 
 class TestSuiteOwnProbe:

@@ -10,16 +10,37 @@ Each test directly calls the MCP tool functions.
 
 import json
 import os
+import tempfile
 from unittest.mock import patch
 
-# The ORF MCP path validator caches a global instance built from
-# ORF_MCP_ALLOWED_DIRS at module import time. Without setting this,
-# tmp_path (which lives under /tmp/pytest-of-...) gets rejected
-# before our patch on PathValidator.validate can run. Allow /tmp
-# so pytest's per-test temp dirs are accepted.
-os.environ.setdefault("ORF_MCP_ALLOWED_DIRS", "/tmp")
-
 import pytest
+
+# The ORF MCP path validator caches a global instance built from
+# ORF_MCP_ALLOWED_DIRS. Without including pytest's temp root,
+# tmp_path gets rejected before the tool-level patches can run.
+# Append (never replace) the temp root: the caller may already have
+# constrained the allow-list, e.g. in CI or a sandboxed shell.
+_ORF_ALLOWED_DIRS = [
+    d for d in os.environ.get("ORF_MCP_ALLOWED_DIRS", "").split(os.pathsep) if d
+]
+if tempfile.gettempdir() not in _ORF_ALLOWED_DIRS:
+    _ORF_ALLOWED_DIRS.append(tempfile.gettempdir())
+os.environ["ORF_MCP_ALLOWED_DIRS"] = os.pathsep.join(_ORF_ALLOWED_DIRS)
+
+
+@pytest.fixture(autouse=True)
+def _reset_orf_path_validator():
+    """Rebuild ORF's cached path validator from the current environment.
+
+    Another test module may have triggered the lazy singleton during
+    collection, before this module widened the allow-list; resetting per
+    test keeps the two independent.
+    """
+    from orf.mcp.common import reset_config_and_validator
+
+    reset_config_and_validator()
+    yield
+    reset_config_and_validator()
 
 
 class TestORFMCP:

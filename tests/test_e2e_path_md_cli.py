@@ -66,7 +66,7 @@ class TestPathMdCLI:
         env.update(dummy_env)
         config_path = (
             Path(__file__).resolve().parent.parent
-            / "Omni_Localizer" / "config" / "default.yaml"
+            / "config" / "default.yaml"
         )
         ol_result = subprocess.run(
             [sys.executable, "-m", "ol_cli", "translate-md",

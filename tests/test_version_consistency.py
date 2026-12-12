@@ -3,19 +3,21 @@
 Checks that:
 1. The suite ``VERSION`` file matches ``omni_suite/__init__.py`` fallback version
 2. The suite ``pyproject.toml`` version matches ``VERSION`` file
-3. OPP ``pyproject.toml`` version matches OPP ``__init__.py`` fallback version
-4. OL ``pyproject.toml`` version matches OL ``__init__.py`` version
-5. ORF ``pyproject.toml`` version matches ORF runtime version (via importlib.metadata)
+3. The installed OPP/OL/ORF distribution versions match the exact pins
+   declared in the suite ``pyproject.toml`` (the consumer contract).
 
-Note: Some packages use ``importlib.metadata`` at runtime, which reads the
-installed package version from the distribution metadata. This test reads
-the source ``__init__.py`` fallback values and ``pyproject.toml`` directly
-so it works without requiring the package to be installed.
+Suite#502 retired the in-workspace member-repo source trees; the suite now
+consumes OPP/OL/ORF as PyPI releases pinned in ``pyproject.toml``. The
+member-repo source-tree version checks (``Omni_*/pyproject.toml`` vs
+``Omni_*/src/*/__init__.py``) therefore no longer apply here — that drift is
+owned by each member repo's own CI. This test instead guards the contract the
+suite actually owns: the installed release matches the declared pin.
 """
 
 from __future__ import annotations
 
 import re
+from importlib import metadata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,18 +27,11 @@ SUITE_VERSION_FILE = ROOT / "VERSION"
 SUITE_PYPROJECT = ROOT / "pyproject.toml"
 SUITE_INIT = ROOT / "omni_suite" / "__init__.py"
 
-OPP_PYPROJECT = ROOT / "Omni_Pre_Processor" / "pyproject.toml"
-OPP_INIT = ROOT / "Omni_Pre_Processor" / "src" / "opp" / "__init__.py"
-
-OL_PYPROJECT = ROOT / "Omni_Localizer" / "pyproject.toml"
-OL_INIT = ROOT / "Omni_Localizer" / "src" / "ol" / "__init__.py"
-
-ORF_PYPROJECT = ROOT / "Omni_Re_Formatter" / "pyproject.toml"
-ORF_INIT = ROOT / "Omni_Re_Formatter" / "src" / "orf" / "__init__.py"
-
 # Regex patterns
 _TOML_VERSION_RE = re.compile(r'^version\s*=\s*"([^"]+)"')
 _INIT_FALLBACK_RE = re.compile(r'__version__\s*=\s*"([^"]+)"')
+# Exact pin in the suite dependency list, e.g. "omni-pre-processor==0.10.0"
+_PIN_RE = re.compile(r'"(omni-pre-processor|omni-localizer|omni-re-formatter)==([^"]+)"')
 
 
 def _read_version_from_file(path: Path) -> str | None:
@@ -78,6 +73,13 @@ def _parse_init_fallback(path: Path) -> str | None:
     return None
 
 
+def _suite_pinned_versions() -> dict[str, str]:
+    """Return {distribution-name: pinned-version} from the suite pyproject."""
+    text = SUITE_PYPROJECT.read_text(encoding="utf-8")
+    pins = {name: ver for name, ver in _PIN_RE.findall(text)}
+    return pins
+
+
 # ── Suite-level consistency ─────────────────────────────────────────────
 
 
@@ -110,50 +112,37 @@ def test_suite_init_fallback_matches_version_file():
     )
 
 
-# ── OPP version consistency ─────────────────────────────────────────────
+# ── Member release pin contract (suite#502) ─────────────────────────────
+# These replaced the former source-tree checks (Omni_*/pyproject.toml vs
+# Omni_*/src/*/__init__.py). The suite no longer carries member source trees;
+# it consumes released packages, so the contract is: installed == pinned.
 
 
-def test_opp_pyproject_version_matches_init():
-    """OPP pyproject.toml version must match OPP __init__.py fallback."""
-    pyproject_ver = _parse_toml_version(OPP_PYPROJECT)
-    init_ver = _parse_init_fallback(OPP_INIT)
-    assert pyproject_ver is not None, f"Cannot parse version from {OPP_PYPROJECT}"
-    assert init_ver is not None, f"Cannot parse fallback version from {OPP_INIT}"
-    assert pyproject_ver == init_ver, (
-        f"OPP pyproject.toml version '{pyproject_ver}' != "
-        f"OPP __init__.py fallback '{init_ver}'"
+def _assert_installed_matches_pin(dist_name: str) -> None:
+    pins = _suite_pinned_versions()
+    assert dist_name in pins, (
+        f"Suite pyproject.toml has no exact pin for '{dist_name}'; "
+        f"expected a line like \"{dist_name}==X.Y.Z\""
+    )
+    pinned = pins[dist_name]
+    installed = metadata.version(dist_name)
+    assert installed == pinned, (
+        f"Installed {dist_name}=={installed} does not match the suite "
+        f"pyproject.toml pin {dist_name}=={pinned}. Update the pin or "
+        f"reinstall the declared release."
     )
 
 
-# ── OL version consistency ──────────────────────────────────────────────
+def test_opp_installed_version_matches_suite_pin():
+    """Installed omni-pre-processor version must match the suite pin (suite#502)."""
+    _assert_installed_matches_pin("omni-pre-processor")
 
 
-def test_ol_pyproject_version_matches_init():
-    """OL pyproject.toml version must match OL __init__.py hardcoded version."""
-    pyproject_ver = _parse_toml_version(OL_PYPROJECT)
-    init_ver = _parse_init_fallback(OL_INIT)
-    assert pyproject_ver is not None, f"Cannot parse version from {OL_PYPROJECT}"
-    assert init_ver is not None, f"Cannot parse version from {OL_INIT}"
-    assert pyproject_ver == init_ver, (
-        f"OL pyproject.toml version '{pyproject_ver}' != "
-        f"OL __init__.py version '{init_ver}'"
-    )
+def test_ol_installed_version_matches_suite_pin():
+    """Installed omni-localizer version must match the suite pin (suite#502)."""
+    _assert_installed_matches_pin("omni-localizer")
 
 
-# ── ORF version consistency ─────────────────────────────────────────────
-
-
-def test_orf_pyproject_version_matches_init():
-    """ORF pyproject.toml version must match ORF __init__.py (importlib.metadata).
-
-    ORF's ``__init__.py`` uses ``importlib.metadata`` directly (no fallback),
-    so we check that the version string in ``pyproject.toml`` is present
-    somewhere in the ``__init__.py`` (e.g. as a comment or reference).
-    """
-    pyproject_ver = _parse_toml_version(ORF_PYPROJECT)
-    assert pyproject_ver is not None, f"Cannot parse version from {ORF_PYPROJECT}"
-
-    # ORF uses importlib.metadata at runtime — the version comes from
-    # the installed package. We verify the pyproject.toml version is
-    # consistent with the source tree (no drift between them).
-    assert pyproject_ver, "ORF pyproject.toml has empty version"
+def test_orf_installed_version_matches_suite_pin():
+    """Installed omni-re-formatter version must match the suite pin (suite#502)."""
+    _assert_installed_matches_pin("omni-re-formatter")

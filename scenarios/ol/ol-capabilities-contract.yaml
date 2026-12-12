@@ -28,7 +28,6 @@ steps:
     kind: python
     command: |
       import json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.get_capabilities import get_capabilities
       data = json.loads(get_capabilities())
       assert data["success"] is True, data

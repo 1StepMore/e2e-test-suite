@@ -27,7 +27,7 @@ def _pipeline_env() -> dict[str, str]:
     return {
         **os.environ,
         "OMNI_TEST_FAKE_LLM": "1",
-        "OL_CONFIG_PATH": str(SUITE_ROOT / "Omni_Localizer" / "config" / "test_universal.yaml"),
+        "OL_CONFIG_PATH": str(SUITE_ROOT / "config" / "test_universal.yaml"),
         "PATH": str(_VENV_BIN) + os.pathsep + os.environ.get("PATH", ""),
     }
 
@@ -156,7 +156,7 @@ class TestPipeline:
         env = {
             **os.environ,
             "OMNI_TEST_FAKE_LLM": "1",
-            "OL_CONFIG_PATH": str(SUITE_ROOT / "Omni_Localizer" / "config" / "test_universal.yaml"),
+            "OL_CONFIG_PATH": str(SUITE_ROOT / "config" / "test_universal.yaml"),
             "PATH": str(_VENV_BIN) + os.pathsep + os.environ.get("PATH", ""),
         }
         result = subprocess.run(

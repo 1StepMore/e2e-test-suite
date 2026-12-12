@@ -137,13 +137,18 @@ def _cell_env(
         env["OMNI_TEST_FAKE_PANDOC"] = "1"
     else:
         env.pop("OMNI_TEST_FAKE_PANDOC", None)
+    # suite#502: member repos are installed as PyPI packages (no src trees).
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [
         env.get("PYTHONPATH", ""),
-        str(suite_root / "Omni_Pre_Processor" / "src"),
-        str(suite_root / "Omni_Localizer" / "src"),
-        str(suite_root / "Omni_Re_Formatter" / "src"),
         str(_venv_site_packages(suite_root)),
     ]))
+    # OPP's wheel ships no config/default.yaml (OPP#200): every OPP CLI/MCP
+    # entry point raises FileNotFoundError without OPP_CONFIG_PATH. The suite
+    # fixture is the harness-side bypass; an operator value wins.
+    if not env.get("OPP_CONFIG_PATH"):
+        opp_fixture = suite_root / "tests" / "contract" / "fixtures" / "opp_config.yaml"
+        if opp_fixture.is_file():
+            env["OPP_CONFIG_PATH"] = str(opp_fixture)
     if cache_dir is not None:
         env["OMNI_CACHE_DIR"] = str(cache_dir)
     return env
@@ -195,9 +200,12 @@ AVAILABILITY = {
 KNOWN_ENV_DEPENDENCIES: dict[str, tuple[str, str]] = {
     "pandoc": ("binary", "scripts/install_md2pptx.sh / check_deps.sh"),
     "md2pptx": ("binary", "scripts/install_md2pptx.sh"),
-    "weasyprint": ("pip", "Omni_Re_Formatter/pyproject.toml"),
-    "aspose_email": ("pip", "Omni_Re_Formatter/pyproject.toml"),
-    "extract_msg": ("pip", "Omni_Pre_Processor/pyproject.toml"),
+    # suite#502: member repos are PyPI packages, so their declarations live in the
+# installed release metadata, not in a source tree. "dist:<name>" tells the
+# probe-consistency test to read importlib.metadata.requires("<name>").
+    "weasyprint": ("pip", "dist:omni-re-formatter"),
+    "aspose_email": ("pip", "dist:omni-re-formatter"),
+    "extract_msg": ("pip", "dist:omni-pre-processor"),
     "nbformat": ("pip", "pyproject.toml"),
 }
 
@@ -618,7 +626,7 @@ def _run_md_path(py, env, suite_root, src, cell_dir, inp, outp, t0,
              "--source-lang", "en", "--target-lang", "zh",
              "--output-dir", str(cell_dir)],
             capture_output=True, text=True, env=env,
-            cwd=str(suite_root / "Omni_Pre_Processor"),
+            cwd=str(suite_root),  # suite#502: no member source tree
             timeout=cell_timeout,
         )
         if r1.returncode != 0:
@@ -648,9 +656,9 @@ def _run_md_path(py, env, suite_root, src, cell_dir, inp, outp, t0,
         r2 = subprocess.run(
             [str(py), "-m", "ol_cli", "translate-md", str(md_out),
              "-s", "en", "-t", "zh", "-o", str(ol_dir),
-             "-c", str(suite_root / "Omni_Localizer" / "config" / "default.yaml")],
+             "-c", str(suite_root / "tests" / "contract" / "fixtures" / "ol_config_hermetic.yaml")],
             capture_output=True, text=True, env=env,
-            cwd=str(suite_root / "Omni_Localizer"),
+            cwd=str(suite_root),  # suite#502: no member source tree
             timeout=cell_timeout,
         )
         if r2.returncode != 0:
@@ -666,7 +674,7 @@ def _run_md_path(py, env, suite_root, src, cell_dir, inp, outp, t0,
             [str(py), "-m", "orf.cli", "apply-md", str(ol_md),
              "--target-format", outp, "--output", str(orf_out)],
             capture_output=True, text=True, env=env,
-            cwd=str(suite_root / "Omni_Re_Formatter"),
+            cwd=str(suite_root),  # suite#502: no member source tree
             timeout=cell_timeout,
         )
         if r3.returncode != 0:
@@ -698,7 +706,7 @@ def _run_xliff_path(py, env, suite_root, src, cell_dir, inp, outp, t0,
              "--source-lang", "en", "--target-lang", "zh",
              "--output-dir", str(cell_dir)],
             capture_output=True, text=True, env=env,
-            cwd=str(suite_root / "Omni_Pre_Processor"),
+            cwd=str(suite_root),  # suite#502: no member source tree
             timeout=cell_timeout,
         )
         if r1.returncode != 0:
@@ -718,9 +726,9 @@ def _run_xliff_path(py, env, suite_root, src, cell_dir, inp, outp, t0,
         r2 = subprocess.run(
             [str(py), "-m", "ol_cli", "translate-xliff", str(xlf_path),
              "-s", "en", "-t", "zh", "-o", str(ol_dir),
-             "-c", str(suite_root / "Omni_Localizer" / "config" / "default.yaml")],
+             "-c", str(suite_root / "tests" / "contract" / "fixtures" / "ol_config_hermetic.yaml")],
             capture_output=True, text=True, env=env,
-            cwd=str(suite_root / "Omni_Localizer"),
+            cwd=str(suite_root),  # suite#502: no member source tree
             timeout=cell_timeout,
         )
         if r2.returncode != 0:
@@ -740,7 +748,7 @@ def _run_xliff_path(py, env, suite_root, src, cell_dir, inp, outp, t0,
              "--output", str(orf_out),
              "--format", outp, "--force"],
             capture_output=True, text=True, env=env,
-            cwd=str(suite_root / "Omni_Re_Formatter"),
+            cwd=str(suite_root),  # suite#502: no member source tree
             timeout=cell_timeout,
         )
         if r3.returncode != 0:

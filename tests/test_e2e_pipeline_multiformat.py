@@ -32,7 +32,7 @@ SRC_DIRS = [
     SUITE_ROOT / "Omni_Localizer" / "src",
     SUITE_ROOT / "Omni_Re_Formatter" / "src",
 ]
-OL_CONFIG_PATH = SUITE_ROOT / "Omni_Localizer" / "config" / "default.yaml"
+OL_CONFIG_PATH = SUITE_ROOT / "config" / "default.yaml"
 
 TRANSLATION_MARKERS = ["[ZH]", "你好", "世界", "用户手册", "测试", "功能"]
 

@@ -37,7 +37,7 @@ async def test_unit(pool, uid, source):
 
 async def test_all():
     from ol_pool.router import ModelPool
-    config_path = str(E2E_ROOT / "src" / "Omni_Localizer" / "config" / "default.yaml")
+    config_path = str(E2E_ROOT / "config" / "default.yaml")
     pool = ModelPool.get_instance(config_path)
     results = {}
     for uid in sorted(UNITS.keys()):

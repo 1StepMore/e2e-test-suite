@@ -6,6 +6,7 @@ Marked with @pytest.mark.benchmark — run with: pytest tests/benchmarks/ -m ben
 
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -17,9 +18,9 @@ pytestmark = [
 ]
 
 
-OL_CLI = str(
-    Path(__file__).resolve().parents[2] / "Omni_Localizer" / "src" / "ol_cli.py"
-)
+# suite#502: the member source tree is gone; drive the installed
+# entry point through this interpreter instead of a file path.
+OL_MODULE = "ol_cli"
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -84,8 +85,7 @@ def sample_md_large_path(tmp_path: Path) -> Path:
 def _run_ol_cli(input_path: Path, output_dir: Path, src: str = "en", tgt: str = "zh") -> float:
     """Run ol translate-md via subprocess and return elapsed seconds."""
     suite_root = Path(__file__).resolve().parents[2]
-    ol_src = str(suite_root / "Omni_Localizer" / "src")
-    ol_config = str(suite_root / "Omni_Localizer" / "config" / "slim-test.yaml")
+    ol_config = str(suite_root / "config" / "default.yaml")
 
     env = os.environ.copy()
     env["OMNI_TEST_FAKE_LLM"] = "1"
@@ -99,17 +99,14 @@ def _run_ol_cli(input_path: Path, output_dir: Path, src: str = "en", tgt: str = 
     env.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
     env.setdefault("DISABLE_LITELLM_TELEMETRY", "True")
 
-    pp = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = f"{ol_src}:{pp}" if pp else ol_src
-
     start = time.perf_counter()
     result = subprocess.run(
-        ["python", OL_CLI, "translate-md", str(input_path),
+        [sys.executable, "-m", OL_MODULE, "translate-md", str(input_path),
          "-s", src, "-t", tgt, "-o", str(output_dir)],
         capture_output=True,
         text=True,
         env=env,
-        cwd=str(suite_root / "Omni_Localizer"),
+        cwd=str(suite_root),
         timeout=120,
     )
     elapsed = time.perf_counter() - start

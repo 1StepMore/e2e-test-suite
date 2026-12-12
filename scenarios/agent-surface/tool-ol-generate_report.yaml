@@ -17,7 +17,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import GenerateReportInput, generate_report
       r = asyncio.run(generate_report(params=GenerateReportInput(output_dir="$OMNI_TMPDIR/omni-agent-surface", job_id="agent-surface")))
       print(r)
@@ -33,7 +32,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import generate_report
       r = asyncio.run(generate_report(params={'job_id': 'x'}))
       print(r)

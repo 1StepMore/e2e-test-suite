@@ -6,6 +6,7 @@ Marked with @pytest.mark.benchmark — run with: pytest tests/benchmarks/ -m ben
 
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -53,23 +54,18 @@ def _run_orf_cli(input_path: Path, output_path: Path, target_format: str) -> flo
     the stdlib ``logging`` package when running the script file directly.
     """
     suite_root = Path(__file__).resolve().parents[2]
-    orf_src = str(suite_root / "Omni_Re_Formatter" / "src")
-
     env = os.environ.copy()
     env["OMNI_TEST_FAKE_PANDOC"] = "1"
     env.setdefault("DISABLE_LITELLM_TELEMETRY", "True")
 
-    pp = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = f"{orf_src}:{pp}" if pp else orf_src
-
     start = time.perf_counter()
     result = subprocess.run(
-        ["python", "-m", "orf.cli", "apply-md", str(input_path),
+        [sys.executable, "-m", "orf.cli", "apply-md", str(input_path),
          "--target-format", target_format, "--output", str(output_path)],
         capture_output=True,
         text=True,
         env=env,
-        cwd=str(suite_root / "Omni_Re_Formatter"),
+        cwd=str(suite_root),
         timeout=120,
     )
     elapsed = time.perf_counter() - start

@@ -130,16 +130,12 @@ jobs:
       - name: Ensure .venv/bin/python exists (uv creates python3, not python)
         run: cd .venv/bin && [ ! -e python ] && [ -e python3 ] && ln -s python3 python; cd -
 
-      - name: Install 3 sub-repos as editable packages (versions constrained to uv.lock)
+      - name: Install suite + pinned member releases (versions constrained to uv.lock)
         run: |
-          # Editable installs re-resolve sub-repo deps and upgrade past uv.lock
-          # (typer 0.24.2->0.27.2, click 8.4.1->8.5.0, litellm 1.89.2->1.102.0),
-          # desynchronising the CLI --help fixtures from the runtime (e2e#58).
-          uv export --locked --all-packages --no-hashes --format requirements-txt \
-            | grep -v '^-e ' > /tmp/lock-constraints.txt
-          uv pip install --python .venv/bin/python \
-            -e ./Omni_Pre_Processor -e "./Omni_Localizer[mcp]" -e ./Omni_Re_Formatter \
-            -c /tmp/lock-constraints.txt
+          # The three members are pinned releases in pyproject.toml (e2e#509), so
+          # the shared script installs `omni_security` editable plus `.[dev]`,
+          # constrained to uv.lock — same as every other job (e2e#58).
+          bash scripts/ci_install_suite.sh
 
       # ------------------------------------------------------------------
       # The four validation gates (hermetic, no keys, no mocks).
@@ -308,16 +304,12 @@ jobs:
       - name: Ensure .venv/bin/python exists (uv creates python3, not python)
         run: cd .venv/bin && [ ! -e python ] && [ -e python3 ] && ln -s python3 python; cd -
 
-      - name: Install 3 sub-repos as editable packages (versions constrained to uv.lock)
+      - name: Install suite + pinned member releases (versions constrained to uv.lock)
         run: |
-          # Editable installs re-resolve sub-repo deps and upgrade past uv.lock
-          # (typer 0.24.2->0.27.2, click 8.4.1->8.5.0, litellm 1.89.2->1.102.0),
-          # desynchronising the CLI --help fixtures from the runtime (e2e#58).
-          uv export --locked --all-packages --no-hashes --format requirements-txt \
-            | grep -v '^-e ' > /tmp/lock-constraints.txt
-          uv pip install --python .venv/bin/python \
-            -e ./Omni_Pre_Processor -e "./Omni_Localizer[mcp]" -e ./Omni_Re_Formatter \
-            -c /tmp/lock-constraints.txt
+          # The three members are pinned releases in pyproject.toml (e2e#509), so
+          # the shared script installs `omni_security` editable plus `.[dev]`,
+          # constrained to uv.lock — same as every other job (e2e#58).
+          bash scripts/ci_install_suite.sh
 
       - name: Configure OL configs (concurrency=1 for --config and OL_CONFIG_PATH targets)
         # e2e#142: the step name always claimed to set OL_CONFIG_PATH, but it only

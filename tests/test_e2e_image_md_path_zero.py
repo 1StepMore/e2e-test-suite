@@ -21,7 +21,7 @@ import pytest
 pytestmark = [pytest.mark.e2e, pytest.mark.real_chain]
 
 SUITE_ROOT = Path(__file__).resolve().parent.parent
-OL_CONFIG = SUITE_ROOT / "Omni_Localizer" / "config" / "default.yaml"
+OL_CONFIG = SUITE_ROOT / "config" / "default.yaml"
 
 # Use the real Haier DOCX which contains images
 HAIER_DOCX = SUITE_ROOT / "爱上海尔_第二章_全球创牌 - E2E测试专用.docx"

@@ -17,6 +17,18 @@ SRC_ROOTS = [
     Path(__file__).resolve().parent.parent / "Omni_Re_Formatter" / "src",
 ]
 
+# Three-part skip reason (owner / why absent / restore condition), suite#502.
+if not any(r.exists() for r in SRC_ROOTS):
+    pytest.skip(
+        "1) Owner: Omni_Pre_Processor / Omni_Localizer / Omni_Re_Formatter (each module owns its own code quality) "
+        "— this asserts broad-except quality scan over member source trees (Omni_*/src). "
+        "2) Not runnable here: suite#502 made this suite a pure consumer of the pinned PyPI releases, so the member "
+        "source trees are no longer in this workspace. "
+        "3) Restore when each owning module runs this quality check in its own CI.",
+        allow_module_level=True,
+    )
+
+
 
 LOG_METHODS = frozenset({
     "exception", "error", "warning", "info", "debug", "critical", "log",

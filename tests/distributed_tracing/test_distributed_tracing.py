@@ -33,6 +33,21 @@ import pytest
 SUITE_ROOT = Path(__file__).resolve().parents[2]
 
 
+def _member_tracing_path(module: str) -> Path:
+    """Resolve a member's ``tracing.py`` from the installed pinned release.
+
+    suite#502 removed the member source trees from this repo, so the
+    per-test fresh-module loader reads the file from the installed
+    distribution instead of ``<suite>/<member>/src/``.
+    """
+    spec = importlib.util.find_spec(module)
+    if spec is None or not spec.origin:
+        pytest.fail(
+            f"{module} is not importable; the pinned member release is missing"
+        )
+    return Path(spec.origin)
+
+
 # ---------------------------------------------------------------------------
 # OTel reset + tracing loader
 # ---------------------------------------------------------------------------
@@ -105,7 +120,7 @@ def traces_dir(tmp_path, monkeypatch) -> Path:
     monkeypatch.delenv("MCP_SHARED_SECRET", raising=False)
     # Point OL at the test config so FAKE_LLM works in end-to-end tests.
     ol_config = (
-        SUITE_ROOT / "Omni_Localizer" / "config" / "test_universal.yaml"
+        SUITE_ROOT / "config" / "test_universal.yaml"
     )
     if ol_config.exists():
         monkeypatch.setenv("OL_CONFIG_PATH", str(ol_config))
@@ -124,7 +139,7 @@ class TestTraceparentHelpers:
         """``inject_traceparent`` returns a W3C-formatted string."""
         opp = _load_tracing_module(
             "opp_th_tracing",
-            SUITE_ROOT / "Omni_Pre_Processor" / "src" / "opp" / "mcp" / "tracing.py",
+            _member_tracing_path("opp.mcp.tracing"),
         )
         with opp.start_call_tool_span("test", {}) as span:
             tp = opp.inject_traceparent(span)
@@ -139,7 +154,7 @@ class TestTraceparentHelpers:
         """``_extract_traceparent_context`` parses a valid W3C header."""
         opp = _load_tracing_module(
             "opp_th_tracing_2",
-            SUITE_ROOT / "Omni_Pre_Processor" / "src" / "opp" / "mcp" / "tracing.py",
+            _member_tracing_path("opp.mcp.tracing"),
         )
         ctx = opp._extract_traceparent_context(
             "00-aaaa1111aaaa1111aaaa1111aaaa1111-bbbb2222bbbb2222-01"
@@ -150,7 +165,7 @@ class TestTraceparentHelpers:
         """Empty string is invalid, returns None."""
         opp = _load_tracing_module(
             "opp_th_tracing_3",
-            SUITE_ROOT / "Omni_Pre_Processor" / "src" / "opp" / "mcp" / "tracing.py",
+            _member_tracing_path("opp.mcp.tracing"),
         )
         assert opp._extract_traceparent_context("") is None
 
@@ -162,7 +177,7 @@ class TestTraceparentHelpers:
         """
         opp = _load_tracing_module(
             "opp_th_tracing_4",
-            SUITE_ROOT / "Omni_Pre_Processor" / "src" / "opp" / "mcp" / "tracing.py",
+            _member_tracing_path("opp.mcp.tracing"),
         )
         ctx = opp._extract_traceparent_context("not-a-traceparent")
         # OTel semantics: invalid header → empty context (not None)
@@ -174,7 +189,7 @@ class TestTraceparentHelpers:
         """OL's helpers produce a valid W3C traceparent string."""
         ol = _load_tracing_module(
             "ol_th_tracing",
-            SUITE_ROOT / "Omni_Localizer" / "src" / "ol_mcp" / "tracing.py",
+            _member_tracing_path("ol_mcp.tracing"),
         )
         with ol.start_call_tool_span("test", {}) as span:
             tp = ol.inject_traceparent(span)
@@ -187,7 +202,7 @@ class TestTraceparentHelpers:
         """ORF's helpers produce a valid W3C traceparent string."""
         orf = _load_tracing_module(
             "orf_th_tracing",
-            SUITE_ROOT / "Omni_Re_Formatter" / "src" / "orf" / "mcp" / "tracing.py",
+            _member_tracing_path("orf.mcp.tracing"),
         )
         with orf.start_call_tool_span("test", {}) as span:
             tp = orf.inject_traceparent(span)
@@ -216,7 +231,7 @@ class TestDistributedTracePropagation:
         """OPP creates a root span (no parent) with a valid trace_id."""
         opp = _load_tracing_module(
             "opp_dtp_root",
-            SUITE_ROOT / "Omni_Pre_Processor" / "src" / "opp" / "mcp" / "tracing.py",
+            _member_tracing_path("opp.mcp.tracing"),
         )
         with opp.start_call_tool_span("extract_document", {}) as span:
             assert span is not None
@@ -234,7 +249,7 @@ class TestDistributedTracePropagation:
         # Step 1: OPP creates a root span
         opp = _load_tracing_module(
             "opp_dtp_ol",
-            SUITE_ROOT / "Omni_Pre_Processor" / "src" / "opp" / "mcp" / "tracing.py",
+            _member_tracing_path("opp.mcp.tracing"),
         )
         with opp.start_call_tool_span("extract_document", {}) as opp_span:
             assert opp_span is not None
@@ -244,7 +259,7 @@ class TestDistributedTracePropagation:
         # Step 2: Reset OTel and load OL fresh
         ol = _load_tracing_module(
             "ol_dtp_ol",
-            SUITE_ROOT / "Omni_Localizer" / "src" / "ol_mcp" / "tracing.py",
+            _member_tracing_path("ol_mcp.tracing"),
         )
         with ol.start_call_tool_span(
             "translate_md_text", {"content": "..."}, traceparent=opp_tp
@@ -278,7 +293,7 @@ class TestDistributedTracePropagation:
         # OL creates a root span
         ol = _load_tracing_module(
             "ol_dtp_orf",
-            SUITE_ROOT / "Omni_Localizer" / "src" / "ol_mcp" / "tracing.py",
+            _member_tracing_path("ol_mcp.tracing"),
         )
         with ol.start_call_tool_span("translate_md_text", {}) as ol_span:
             ol_tp = ol.inject_traceparent(ol_span)
@@ -287,7 +302,7 @@ class TestDistributedTracePropagation:
         # ORF creates a child of OL
         orf = _load_tracing_module(
             "orf_dtp_orf",
-            SUITE_ROOT / "Omni_Re_Formatter" / "src" / "orf" / "mcp" / "tracing.py",
+            _member_tracing_path("orf.mcp.tracing"),
         )
         with orf.start_call_tool_span(
             "apply_md", {"input_md": "/x.md"}, traceparent=ol_tp
@@ -319,7 +334,7 @@ class TestDistributedTracePropagation:
         # Step 1: OPP root
         opp = _load_tracing_module(
             "opp_dtp_full",
-            SUITE_ROOT / "Omni_Pre_Processor" / "src" / "opp" / "mcp" / "tracing.py",
+            _member_tracing_path("opp.mcp.tracing"),
         )
         with opp.start_call_tool_span("extract_document", {}) as opp_span:
             opp_tp = opp.inject_traceparent(opp_span)
@@ -328,7 +343,7 @@ class TestDistributedTracePropagation:
         # Step 2: OL child of OPP
         ol = _load_tracing_module(
             "ol_dtp_full",
-            SUITE_ROOT / "Omni_Localizer" / "src" / "ol_mcp" / "tracing.py",
+            _member_tracing_path("ol_mcp.tracing"),
         )
         with ol.start_call_tool_span(
             "translate_md_text", {"content": "..."}, traceparent=opp_tp
@@ -340,7 +355,7 @@ class TestDistributedTracePropagation:
         # Step 3: ORF child of OL
         orf = _load_tracing_module(
             "orf_dtp_full",
-            SUITE_ROOT / "Omni_Re_Formatter" / "src" / "orf" / "mcp" / "tracing.py",
+            _member_tracing_path("orf.mcp.tracing"),
         )
         with orf.start_call_tool_span(
             "apply_md", {"input_md": "/x.md"}, traceparent=ol_tp
@@ -360,7 +375,7 @@ class TestDistributedTracePropagation:
         """
         opp = _load_tracing_module(
             "opp_dtp_indep",
-            SUITE_ROOT / "Omni_Pre_Processor" / "src" / "opp" / "mcp" / "tracing.py",
+            _member_tracing_path("opp.mcp.tracing"),
         )
         with opp.start_call_tool_span("extract_document", {}) as opp_span:
             opp_tp = opp.inject_traceparent(opp_span)
@@ -368,7 +383,7 @@ class TestDistributedTracePropagation:
 
         ol = _load_tracing_module(
             "ol_dtp_indep",
-            SUITE_ROOT / "Omni_Localizer" / "src" / "ol_mcp" / "tracing.py",
+            _member_tracing_path("ol_mcp.tracing"),
         )
         with ol.start_call_tool_span("translate_md_text", {}) as ol_span:
             ol_tp = ol.inject_traceparent(ol_span)
@@ -560,7 +575,7 @@ class TestNoRegression:
         """
         mod = _load_tracing_module(
             "opp_nr_tracing",
-            SUITE_ROOT / "Omni_Pre_Processor" / "src" / "opp" / "mcp" / "tracing.py",
+            _member_tracing_path("opp.mcp.tracing"),
         )
         assert mod.is_enabled() is True
         with mod.start_call_tool_span("test", {}) as span:

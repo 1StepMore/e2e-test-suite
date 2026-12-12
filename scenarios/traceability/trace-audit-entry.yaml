@@ -41,7 +41,6 @@ steps:
       os.environ["OMNI_LOG_FORMAT"] = "json"
       os.environ["ORF_LOG_LEVEL"] = "INFO"
       SUITE = "/mnt/d/贯维/Omni_Suite"
-      sys.path.insert(0, str(pathlib.Path(SUITE) / "Omni_Re_Formatter" / "src"))
       import structlog
       import orf.logging as logging_mod
 

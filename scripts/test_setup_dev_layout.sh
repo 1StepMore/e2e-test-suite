@@ -1,5 +1,14 @@
 #!/bin/bash
 # Tests for scripts/setup_dev.sh WORKSPACE_ROOT layout detection (e2e#18).
+# SKIP (suite#502): member-repo source-tree layout was retired. The suite now
+# consumes OPP/OL/ORF as pinned PyPI releases and no longer checks out member
+# source dirs into the workspace. This layout-detection test is retained (not
+# deleted) per suite policy; restore when member source trees are checked back in.
+echo "SKIP: test_setup_dev_layout.sh — member-repo source-tree layout retired in suite#502 (PyPI consumer mode). Restore when member source trees return."
+exit 0
+
+# --- original test body retained below for reference/restoration ---
+
 set -euo pipefail
 
 PASS=0

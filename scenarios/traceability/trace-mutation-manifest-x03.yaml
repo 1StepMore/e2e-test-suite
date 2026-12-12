@@ -37,14 +37,13 @@ steps:
       import hashlib, json, os, pathlib, sys
       BASE = pathlib.Path("$OMNI_TMPDIR/omni_val/mutation-transparency-x03")
       BASE.mkdir(parents=True, exist_ok=True)
-      SUITE = "/mnt/d/贯维/Omni_Suite"
+      # Derive suite root (runner executes from repo root; suite#502 removed hardcoded path).
+      SUITE = os.getcwd()
       os.environ.update({
           "ORF_MCP_ALLOWED_DIRS": str(BASE),
           "MCP_ALLOWED_DIRECTORIES": str(BASE),
       })
       os.environ.pop("MCP_SHARED_SECRET", None)
-      for d in ("Omni_Re_Formatter/src",):
-          sys.path.insert(0, str(pathlib.Path(SUITE) / d))
 
       from orf.mcp.common import reset_config_and_validator
       reset_config_and_validator()

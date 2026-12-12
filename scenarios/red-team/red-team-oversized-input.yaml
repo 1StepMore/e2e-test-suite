@@ -78,7 +78,6 @@ steps:
 
       os.environ["OPP_MCP_ALLOWED_DIRS"] = "$OMNI_TMPDIR"
       os.environ["OPP_MCP_MAX_FILE_SIZE"] = "1000"
-      sys.path.insert(0, "Omni_Pre_Processor/src")
       from opp.mcp.config import load_config
       from opp.mcp.common import _init_server
       _init_server(load_config())
@@ -109,7 +108,6 @@ steps:
       import sys
 
       os.environ["ORF_MCP_ALLOWED_DIRS"] = "$OMNI_TMPDIR"
-      sys.path.insert(0, "Omni_Re_Formatter/src")
       import orf.mcp.common as common
       common.reset_config_and_validator()
       from orf.mcp.tools.apply_md import apply_md

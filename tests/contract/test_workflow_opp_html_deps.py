@@ -1,8 +1,10 @@
 """CI must install OPP's load-bearing HTML dep — e2e#148.
 
-``contract-tests.yml`` installs OPP as ``-e ./Omni_Pre_Processor``, with no
-extras. But ``markdownify`` lives in OPP's optional ``web`` extra, so a bare
-editable install does not have it.
+``contract-tests.yml`` used to install OPP as ``-e ./Omni_Pre_Processor``, with
+no extras. But ``markdownify`` lives in OPP's optional ``web`` extra, so a bare
+editable install does not have it. Since suite#502 the suite consumes the
+published ``omni-pre-processor`` wheel instead of a clone, and the workflow has
+to name ``markdownify`` explicitly next to ``-e ".[dev]"`` — same gap, new form.
 
 That is invisible in the common case, because OPP's HTML extractor does not
 fail when the import is missing — it degrades. ``html_to_markdown()`` returns
@@ -44,8 +46,15 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "contract-tests.yml"
 
-#: How OPP is installed in these workflows (editable, root-level clone).
-OPP_EDITABLE = "-e ./Omni_Pre_Processor"
+#: How the thing that brings OPP in gets installed.
+#:
+#: suite#502 (decoupling) changed the *form*: OPP is no longer cloned into the
+#: workspace and installed editable — the suite consumes the published
+#: ``omni-pre-processor==0.10.0`` wheel, which ``-e ".[dev]"`` pulls from PyPI.
+#: The *invariant* this file guards is unchanged: whichever install line brings
+#: OPP in must carry ``markdownify`` and must not carry ``docling``. So the
+#: anchor moved from the editable path to the suite's own extra.
+OPP_EDITABLE = '-e ".[dev]"'
 
 #: e2e#502 split: the install moved out of `contract-tests.yml` into
 #: `scripts/ci_install_suite.sh`, so the workflow step now reads

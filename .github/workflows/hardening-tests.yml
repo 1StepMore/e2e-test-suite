@@ -76,10 +76,12 @@ jobs:
           # pytest-timeout + reportlab are declared in the root pyproject dev
           # extra since suite#335 — this line stays as the CI fallback; keep
           # it in sync with the manifest (single truth).
-          # OL is installed so test_ol_graceful_degradation's subprocess
-          # (`python -m ol_cli`) can import typer + the full runtime.
           pip install pytest pyyaml python-docx python-pptx reportlab pytest-timeout typer
-          pip install -e ./Omni_Localizer
+          # OL comes in as the pinned release (omni-localizer==0.7.2 in
+          # pyproject), which ships the same `ol_cli` module that
+          # test_ol_graceful_degradation imports via `python -m ol_cli`.
+          # The member source trees no longer exist here (e2e#509).
+          bash scripts/ci_install_suite.sh --pip
 
       - name: Run hardening regression tests
         run: |

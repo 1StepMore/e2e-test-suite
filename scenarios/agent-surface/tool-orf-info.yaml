@@ -17,7 +17,6 @@ steps:
     kind: python
     command: |
       import os, shutil, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       FIXT = "$OMNI_TMPDIR/omni-agent-surface"
       os.makedirs(FIXT, exist_ok=True)
       import json as _json
@@ -40,7 +39,7 @@ steps:
       if not os.path.exists(os.path.join(FIXT, "warn.md")):
           open(os.path.join(FIXT, "warn.md"), "w").write("# Hi\n<!-- OL_WARN:missing_shields key1 -->\nbody\n")
       if not os.path.exists(os.path.join(FIXT, "default.yaml")):
-          shutil.copy("Omni_Localizer/config/default.yaml", os.path.join(FIXT, "default.yaml"))
+          shutil.copy("tests/contract/fixtures/ol_config_hermetic.yaml", os.path.join(FIXT, "default.yaml"))
       print("fixtures provisioned")
     timeout_seconds: 120
     expect:

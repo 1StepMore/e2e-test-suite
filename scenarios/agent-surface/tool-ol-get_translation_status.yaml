@@ -16,7 +16,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import GetTranslationStatusInput, get_translation_status
       r = asyncio.run(get_translation_status(params=GetTranslationStatusInput(request_id="00000000-0000-0000-0000-000000000000")))
       print(r)
@@ -32,7 +31,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import get_translation_status
       r = asyncio.run(get_translation_status(params={'bogus': 1}))
       print(r)

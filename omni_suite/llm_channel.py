@@ -35,7 +35,7 @@ _SUITE_ROOT = Path(__file__).resolve().parents[1]
 #: repo-shipped fallback (level 4). ``OL_CONFIG_PATH`` is level 3.
 _LOCAL_CONFIG_RELPATH = "config/local.yaml"
 _CONFIG_PATH_ENV_VAR = "OL_CONFIG_PATH"
-_DEFAULT_CONFIG = _SUITE_ROOT / "Omni_Localizer" / "config" / "default.yaml"
+_DEFAULT_CONFIG = _SUITE_ROOT / "config" / "default.yaml"
 
 #: OL loads ``Omni_Localizer/.env`` with ``setdefault`` inside
 #: ``ol_config.loader.load_config``. Honour the same source so the gate reads
@@ -62,7 +62,7 @@ def resolve_config_path(env: Mapping[str, str] | None = None) -> Path:
     1. ``config/local.yaml`` relative to the current working directory, when
        it is a file (the ``ol init`` overlay).
     2. ``$OL_CONFIG_PATH`` when non-empty.
-    3. The repo-shipped ``Omni_Localizer/config/default.yaml``.
+    3. The repo-shipped ``config/default.yaml``.
 
     An empty ``OL_CONFIG_PATH`` is treated as unset — the same falsy-get
     semantics as OL's resolver.  The returned path is not existence-checked;

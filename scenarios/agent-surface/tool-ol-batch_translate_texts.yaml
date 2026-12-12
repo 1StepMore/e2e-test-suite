@@ -18,7 +18,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import BatchTranslateInput, batch_translate_texts
       r = asyncio.run(batch_translate_texts(params=BatchTranslateInput(texts=["Chapter one", "Chapter two"], source_lang="en", target_lang="zh")))
       print(r)
@@ -33,7 +32,6 @@ steps:
     kind: python
     command: |
       import asyncio, json, sys
-      sys.path.insert(0, "Omni_Localizer/src")
       from ol_mcp.tools import batch_translate_texts
       r = asyncio.run(batch_translate_texts(params={'texts': ['a']}))
       print(r)

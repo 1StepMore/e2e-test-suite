@@ -130,7 +130,7 @@ except Exception as e:
                 "-m", "ol_cli",
                 "translate-xliff",
                 str(xlf),
-                "--config", str(repo_root / "Omni_Localizer" / "config" / "default.yaml"),
+                "--config", str(repo_root / "config" / "default.yaml"),
                 "-s", "en", "-t", "zh",
                 "-o", str(out_dir),
             ],
@@ -138,7 +138,7 @@ except Exception as e:
             env={
                 **__import__("os").environ,
                 "OMNI_TEST_FAKE_LLM": "1",
-                "OL_CONFIG_PATH": str(repo_root / "Omni_Localizer" / "config" / "default.yaml"),
+                "OL_CONFIG_PATH": str(repo_root / "config" / "default.yaml"),
                 # Dummy API keys to satisfy config validation (FAKE_LLM ignores them)
                 "ZHIPU_API_KEY": "sk-dummy",
                 "AGNES_API_KEY": "sk-dummy",
