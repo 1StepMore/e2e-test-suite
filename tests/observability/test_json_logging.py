@@ -10,6 +10,8 @@ import io
 import json
 import logging
 
+import structlog
+
 # Expected field names per the plan.
 EXPECTED_FIELDS = {"timestamp", "level", "module", "message"}
 REQUEST_ID_FIELD = "request_id"
@@ -140,6 +142,27 @@ def _read_last_log_line(log_path) -> dict:
     return json.loads(lines[-1])
 
 
+class _NamedPrintLoggerFactory:
+    """structlog factory that keeps the logger name.
+
+    The modules used to ship their own private factory. OL 0.7.x and ORF 0.5.x
+    dropped it, and structlog's plain ``PrintLoggerFactory`` yields a logger with
+    no ``.name`` — which the ``add_logger_name`` processor in every module's
+    pipeline requires. Keeping the shim here means this contract tests the
+    modules' processors (the part that defines the shared shape) instead of
+    depending on a private implementation detail that has already disappeared
+    twice (e2e#511).
+    """
+
+    def __init__(self, file):
+        self._file = file
+
+    def __call__(self, *args):
+        logger = structlog.PrintLogger(file=self._file)
+        logger.name = args[0] if args else "test"
+        return logger
+
+
 class TestStructlogJsonPath:
     """Phase 4.1: all 3 modules emit identical JSON via structlog."""
 
@@ -148,13 +171,17 @@ class TestStructlogJsonPath:
         import io
 
         import structlog
-        from opp.logger import _build_final_renderer, _build_processors, _NamedPrintLoggerFactory
+        from opp.logger import _build_final_renderer, _build_processors
 
         sink = io.StringIO()
         structlog.configure(
             processors=_build_processors() + [_build_final_renderer()],
             wrapper_class=structlog.make_filtering_bound_logger(20),
             context_class=dict,
+            # structlog's own public factory: the modules' private *NamedPrintLoggerFactory
+            # was removed from OL (0.7.x) and ORF (0.5.x). What this test is actually
+            # asserting — the module's processors produce the shared JSON shape — comes
+            # from _build_processors/_build_final_renderer, not from the factory.
             logger_factory=_NamedPrintLoggerFactory(file=sink),
             cache_logger_on_first_use=True,
         )
@@ -177,7 +204,6 @@ class TestStructlogJsonPath:
         import io
 
         import structlog
-        from ol_logging.core import _NamedPrintLoggerFactory
         from ol_logging.formatters import _build_final_renderer, _build_processors
 
         sink = io.StringIO()
@@ -185,6 +211,10 @@ class TestStructlogJsonPath:
             processors=_build_processors() + [_build_final_renderer()],
             wrapper_class=structlog.make_filtering_bound_logger(20),
             context_class=dict,
+            # structlog's own public factory: the modules' private *NamedPrintLoggerFactory
+            # was removed from OL (0.7.x) and ORF (0.5.x). What this test is actually
+            # asserting — the module's processors produce the shared JSON shape — comes
+            # from _build_processors/_build_final_renderer, not from the factory.
             logger_factory=_NamedPrintLoggerFactory(file=sink),
             cache_logger_on_first_use=True,
         )
@@ -208,13 +238,17 @@ class TestStructlogJsonPath:
         import io
 
         import structlog
-        from orf.logging import _build_final_renderer, _build_processors, _NamedPrintLoggerFactory
+        from orf.logging import _build_final_renderer, _build_processors
 
         sink = io.StringIO()
         structlog.configure(
             processors=_build_processors() + [_build_final_renderer()],
             wrapper_class=structlog.make_filtering_bound_logger(20),
             context_class=dict,
+            # structlog's own public factory: the modules' private *NamedPrintLoggerFactory
+            # was removed from OL (0.7.x) and ORF (0.5.x). What this test is actually
+            # asserting — the module's processors produce the shared JSON shape — comes
+            # from _build_processors/_build_final_renderer, not from the factory.
             logger_factory=_NamedPrintLoggerFactory(file=sink),
             cache_logger_on_first_use=True,
         )
