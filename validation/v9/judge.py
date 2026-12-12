@@ -26,7 +26,10 @@ def load_cells(manifest: Path) -> list[dict]:
 
 
 def judge_cell(cell: dict, cell_dir: Path) -> tuple[str, str]:
-    """-> (state, reason)；state ∈ green/blocked/red"""
+    """-> (state, reason)；state ∈ green/blocked/red
+
+    环境缺判据：先算失败面，再谈环境缺；有失败且失败输出不在声明列表 ⇒ red。
+    """
     if not cell_dir.is_dir():
         return "red", "没有结果目录（这一格根本没跑）"
 
@@ -62,7 +65,9 @@ def judge_cell(cell: dict, cell_dir: Path) -> tuple[str, str]:
         return "blocked", (f"⛔ {declared}（空状态产品：这一轮没有来源数据）"
                            f" @ manifest {cell['id']}.quadrant_if_empty")
 
-    # 声明过「本机缺某个环境件」⇒ 归 环境缺（不是红）
+    # 声明过「本机缺某个环境件」⇒ 归 环境缺（不是红）。
+    # 先算失败面，再谈环境缺：marker 命中只是降级的必要条件，
+    # 只有失败面为空、或失败输出全在 env_missing_outputs 里，才允许降级。
     env_markers = cell.get("env_missing_markers") or []
     env_quadrant = cell.get("quadrant_if_env_missing")
     if env_quadrant:
@@ -74,8 +79,25 @@ def judge_cell(cell: dict, cell_dir: Path) -> tuple[str, str]:
         haystack = "\n".join(hay)
         hit = next((m for m in env_markers if m in haystack), None)
         if hit:
-            return "blocked", (f"⛔ {env_quadrant}（本机缺环境件，指纹: {hit}）"
-                               f" @ manifest {cell['id']}.env_missing_markers")
+            only_outp = cell.get("env_missing_outputs") or []
+            matrix = cell_dir / "artifacts" / "matrix.json"
+            bad: set | None = None
+            if matrix.is_file():
+                try:
+                    m = json.loads(matrix.read_text(encoding="utf-8"))
+                    bad = {c.get("outp") for c in m.get("cells", [])
+                           if c.get("status") == "fail"}
+                except Exception:  # noqa: BLE001
+                    bad = None  # 读不到 ⇒ 视为有失败（fail-closed）
+            # 没配 env_missing_outputs ⇒ marker 不足以降级（fail-closed）
+            if only_outp and bad is not None and (not bad or bad <= set(only_outp)):
+                return "blocked", (f"⛔ {env_quadrant}（本机缺环境件，指纹: {hit}"
+                                   f"{'，失败面: ' + str(sorted(map(str, bad))) if bad else ''}）"
+                                   f" @ manifest {cell['id']}.env_missing_markers")
+            return "red", (f"有失败且失败面不在声明的环境缺输出内"
+                           f"（matrix failed="
+                           f"{sorted(map(str, bad)) if bad is not None else '读不到'}，"
+                           f"声明: {only_outp or '未配置'}）；断言: {detail_txt}")
 
         # 结构化判据：整格唯一的失败面就是某个已声明的输出格式 ⇒ 环境缺
         only_outp = cell.get("env_missing_outputs") or []
