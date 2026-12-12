@@ -111,18 +111,9 @@ jobs:
         run: uv pip install --system --upgrade pip pydantic-settings python-multipart cryptography starlette aiohttp
 
       - name: Install 3 sub-repos as editable packages (versions constrained to uv.lock)
-        run: |
-          # The editable installs re-resolve each sub-repo's dependency tree; with no
-          # constraint they ignore uv.lock and silently upgrade packages — measured
-          # typer 0.24.2->0.27.2, click 8.4.1->8.5.0, litellm 1.89.2->1.102.0. That
-          # desynchronises the frozen CLI --help contract fixtures (rendered by
-          # typer/click) from the runtime, turning Gate 4 red (issue e2e#58).
-          # Constrain every resolution to uv.lock so the lock stays authoritative.
-          uv export --locked --all-packages --no-hashes --format requirements-txt \
-            | grep -v '^-e ' > /tmp/lock-constraints.txt
-          uv pip install --python .venv/bin/python \
-            -e ./Omni_Pre_Processor -e "./Omni_Localizer[mcp]" -e ./Omni_Re_Formatter \
-            -c /tmp/lock-constraints.txt
+        # Body lives in scripts/ci_install_suite.sh: a dependency change must not
+        # require a governance-gated workflow diff (e2e#502).
+        run: bash scripts/ci_install_suite.sh
 
       - name: Scan tracked configs for hardcoded secrets (Phase A2 regression)
         run: |
@@ -281,19 +272,9 @@ jobs:
         run: uv sync --locked
 
       - name: Install 3 sub-repos as editable packages (versions constrained to uv.lock)
-        run: |
-          # Without this, none of the sub-repos' own declared dependencies are
-          # installed and every OPP CLI call dies at import: the nightly job
-          # failed 11 tests + 13 errors on `ModuleNotFoundError: No module
-          # named 'chardet'` (OPP declares chardet>=5.0.0 in its pyproject).
-          # Mirrors the ci-suite job's step; the constraint is load-bearing --
-          # an unconstrained editable install re-resolves and silently upgrades
-          # typer/click/litellm away from uv.lock (issue e2e#58).
-          uv export --locked --all-packages --no-hashes --format requirements-txt \
-            | grep -v '^-e ' > /tmp/lock-constraints.txt
-          uv pip install --python .venv/bin/python \
-            -e ./Omni_Pre_Processor -e "./Omni_Localizer[mcp]" -e ./Omni_Re_Formatter \
-            -c /tmp/lock-constraints.txt
+        # Body lives in scripts/ci_install_suite.sh: a dependency change must not
+        # require a governance-gated workflow diff (e2e#502).
+        run: bash scripts/ci_install_suite.sh
 
       - name: Install test deps
         run: uv pip install pytest pyyaml python-docx python-pptx pypandoc-binary structlog opentelemetry-api opentelemetry-sdk psutil pytest-asyncio
