@@ -1,0 +1,8 @@
+# v9 卷用的最小 LLM 配置：全走本地免费桥，0 花费。
+# domains 故意不写 —— load_topics() 会铺底随包示例 topics（AutoInfo#1067）。
+llm:
+  provider: openai
+  model: deepseek-v4.1-flash
+  base_url: "http://127.0.0.1:8787/v1"
+  api_key: "free-bridge-local"
+  timeout: 300.0
