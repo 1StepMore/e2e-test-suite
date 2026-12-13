@@ -83,6 +83,38 @@ def _ol_probe_config() -> Path:
     return dst
 
 
+def _ai_probe_dir(kind: str) -> Path:
+    """AutoInfo 错配注入点：一个只含 llm 段的最小 config。
+
+    kind = "dead" ⇒ base_url 指向必然拒绝连接的端口；
+    kind = "nokey" ⇒ api_key 为空串。
+    """
+    d = Path(tempfile.gettempdir()) / f"ai-l2probe-{kind}"
+    cfg_dir = d / ".autoinfo"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    if kind == "dead":
+        body = (
+            "llm:\n"
+            "  provider: openai\n"
+            "  model: deepseek-v4-flash\n"
+            "  api_key: sk-probe-invalid\n"
+            "  base_url: http://127.0.0.1:9/v1\n"
+            "  judgment_model: openai/deepseek-v4-flash\n"
+        )
+    else:
+        body = (
+            "llm:\n"
+            "  provider: openai\n"
+            "  model: deepseek-v4-flash\n"
+            '  api_key: ""\n'
+            "  judgment_model: openai/deepseek-v4-flash\n"
+        )
+    cfg = cfg_dir / "config.yaml"
+    if not cfg.is_file() or cfg.read_text(encoding="utf-8") != body:
+        cfg.write_text(body, encoding="utf-8")
+    return d
+
+
 def _am_probe_dir() -> Path:
     """AutoMedia 错配注入点用的中性目录（无 .automedia/、无 .env）。"""
     d = Path(tempfile.gettempdir()) / "am-l2probe"
@@ -426,10 +458,32 @@ def cells() -> list[Cell]:
                 ),
                 A(
                     "dead-endpoint-detected",
-                    "todo",
+                    "cmd",
                     {
-                        "why": "agent_ready 只查存在性不联网（设计如此）：错 base_url 在自检里看不出来 ⇒ 要么加 --probe，要么在文档里写清这是边界"
+                        # 错 base_url：必须判成 blocked + 点名 llm，且有 probe 预算
+                        # （实测 107s 返回，不是无限挂）。
+                        "argv": [ai_bin, "doctor", "--json", "--probe-llm"],
+                        "cwd": _ai_probe_dir("dead"),
+                        "env_isolate": True,
+                        "expect_rc": 1,
+                        "must_contain": r'"verdict"\s*:\s*"blocked"',
+                        "must_not_contain": r'"verdict"\s*:\s*"ready"',
                     },
+                    "死端点要判 blocked 且点名 llm，不许说 ready",
+                    timeout=280,
+                ),
+                A(
+                    "missing-key-detected",
+                    "cmd",
+                    {
+                        "argv": [ai_bin, "doctor", "--json", "--probe-llm"],
+                        "cwd": _ai_probe_dir("nokey"),
+                        "env_isolate": True,
+                        "expect_rc": 1,
+                        "must_contain": r'"verdict"\s*:\s*"blocked"',
+                    },
+                    "缺 key 要判 blocked，不许静默 downgrade 成 ready",
+                    timeout=280,
                 ),
             ],
             note="三态：注入 ok / 不注入 blocked:no-llm-key / 错端点（现无探活）",
