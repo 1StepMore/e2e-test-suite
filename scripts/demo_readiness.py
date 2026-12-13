@@ -83,6 +83,13 @@ def _ol_probe_config() -> Path:
     return dst
 
 
+def _am_probe_dir() -> Path:
+    """AutoMedia 错配注入点用的中性目录（无 .automedia/、无 .env）。"""
+    d = Path(tempfile.gettempdir()) / "am-l2probe"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def _opp_probe_dir() -> Path:
     """OPP 错配注入点用的临时目录（含一份缺必需键的 config）。"""
     d = Path(tempfile.gettempdir()) / "opp-l2probe"
@@ -555,7 +562,65 @@ def cells() -> list[Cell]:
                     },
                     "凭据缺的边界有书面声明",
                 ),
-                A("three-misconfig", "todo", {"why": "三类错配各跑一次要造注入点；S2"}),
+                A(
+                    "config-missing-has-code",
+                    "cmd",
+                    {
+                        # 三类错配之一：没有 model config。要给机器可读 code，
+                        # 不能只给一坨字符串（AutoMedia#810）。
+                        "argv": [am_bin, "--json", "run", "-t", "readiness probe"],
+                        "cwd": _am_probe_dir(),
+                        "env_isolate": True,
+                        "expect_rc": 1,
+                        "must_contain": r"AUTOMEDIA_CONFIG_MISSING",
+                    },
+                    "缺配置要给 code（不是只有 error 字符串）（AutoMedia#810）",
+                ),
+                A(
+                    "unknown-platform-fast-fail",
+                    "cmd",
+                    {
+                        # 三类错配之二：平台名拼错。必须秒级拒绝，
+                        # 不许进流水线跑到超时（AutoMedia#809）。
+                        "argv": [
+                            am_bin, "--json", "run", "-t", "readiness probe",
+                            "-b", "demo", "-p", "nosuchplatform",
+                        ],
+                        "cwd": _am_probe_dir(),
+                        "env_isolate": True,
+                        "expect_rc": 2,
+                        "must_contain": r"AUTOMEDIA_UNKNOWN_PLATFORM",
+                    },
+                    "未知平台要秒级拒绝并给 code（AutoMedia#809）",
+                    timeout=90,
+                ),
+                A(
+                    "usage-error-envelope",
+                    "cmd",
+                    {
+                        # 三类错配之三：参数层错误。--json 下也要信封（AutoMedia#810）。
+                        "argv": [am_bin, "--json", "run", "--nosuchflag"],
+                        "cwd": _am_probe_dir(),
+                        "env_isolate": True,
+                        "expect_rc": 2,
+                        "must_contain": r"AUTOMEDIA_USAGE_ERROR",
+                    },
+                    "--json 下参数错误也要信封（AutoMedia#810）",
+                ),
+                A(
+                    "version-ok",
+                    "cmd",
+                    {
+                        # 对照组：证明这个 runner 本身跑得通、不是「怎么跑都红」。
+                        # 用 --version（不依赖配置/凭据，任何机器上应恒 0）。
+                        "argv": [am_bin, "--version"],
+                        "cwd": _am_probe_dir(),
+                        "env_isolate": True,
+                        "expect_rc": 0,
+                        "must_contain": r"\d+\.\d+\.\d+",
+                    },
+                    "对照组：--version 恒 rc=0 且给版本号",
+                ),
             ],
         ),
         Cell(
