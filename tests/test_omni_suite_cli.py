@@ -1,4 +1,6 @@
 """Tests for suite-level omni-suite CLI (W4.2)."""
+
+import importlib.metadata
 import os
 import shutil
 import subprocess
@@ -32,25 +34,106 @@ def _pipeline_env() -> dict[str, str]:
     }
 
 
+def _version_file_value() -> str:
+    """The last non-empty line of ``VERSION`` (the first lines are comments)."""
+    text = (SUITE_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    return text.splitlines()[-1].strip()
+
+
 class TestVersion:
     def test_version_prints_value(self):
         """--version returns 0 and non-empty stdout."""
         result = subprocess.run(
             [CLI, "-m", "omni_suite", "--version"],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT),
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
         )
         assert result.returncode == 0
         assert result.stdout.strip()  # non-empty
 
     def test_version_output_matches_version_file(self):
-        """--version output equals VERSION file content."""
+        """--version output equals the VERSION value line."""
         result = subprocess.run(
             [CLI, "-m", "omni_suite", "--version"],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT),
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
         )
-        version_file = SUITE_ROOT / "VERSION"
-        expected = version_file.read_text(encoding="utf-8").strip()
-        assert result.stdout.strip() == expected
+        assert result.stdout.strip() == _version_file_value()
+
+
+class TestSuiteVersionResolution:
+    """#524: installed metadata wins; a source checkout falls back to VERSION."""
+
+    @staticmethod
+    def _fresh_json_output(monkeypatch):
+        from omni_suite import cli, cli_json
+
+        # Bind the human-output sink to the current (captured) stdout.
+        monkeypatch.setattr(cli, "_JSON", cli_json.JsonOutput())
+
+    def test_metadata_unavailable_falls_back_to_version_file(self, monkeypatch, capsys):
+        from omni_suite import cli
+
+        def missing(_name: str) -> str:
+            raise importlib.metadata.PackageNotFoundError("omni-suite")
+
+        monkeypatch.setattr(cli.importlib.metadata, "version", missing)
+        self._fresh_json_output(monkeypatch)
+
+        cli._print_version()
+
+        assert capsys.readouterr().out.strip() == _version_file_value()
+
+    def test_metadata_and_file_unavailable_prints_unknown_and_exits_1(
+        self, monkeypatch, capsys, tmp_path: Path
+    ):
+        from omni_suite import cli
+
+        def missing(_name: str) -> str:
+            raise importlib.metadata.PackageNotFoundError("omni-suite")
+
+        monkeypatch.setattr(cli.importlib.metadata, "version", missing)
+        monkeypatch.setattr(cli, "_VERSION_FILE", tmp_path / "VERSION")
+        self._fresh_json_output(monkeypatch)
+
+        with pytest.raises(SystemExit) as excinfo:
+            cli._print_version()
+
+        assert excinfo.value.code == 1
+        assert capsys.readouterr().out.strip() == "unknown"
+
+    def test_metadata_wins_over_version_file(self, monkeypatch, capsys, tmp_path: Path):
+        from omni_suite import cli
+
+        monkeypatch.setattr(cli.importlib.metadata, "version", lambda _name: "9.9.9")
+        version_file = tmp_path / "VERSION"
+        version_file.write_text("# stale\n0.0.1\n", encoding="utf-8")
+        monkeypatch.setattr(cli, "_VERSION_FILE", version_file)
+        self._fresh_json_output(monkeypatch)
+
+        cli._print_version()
+
+        output = capsys.readouterr().out.strip()
+        assert output == "9.9.9"
+        assert output != "0.0.1"
+
+    def test_versions_prints_unknown_and_exits_1(self, monkeypatch, capsys, tmp_path: Path):
+        from omni_suite import cli
+
+        def missing(_name: str) -> str:
+            raise importlib.metadata.PackageNotFoundError("omni-suite")
+
+        monkeypatch.setattr(cli.importlib.metadata, "version", missing)
+        monkeypatch.setattr(cli, "_VERSION_FILE", tmp_path / "VERSION")
+        self._fresh_json_output(monkeypatch)
+
+        with pytest.raises(SystemExit) as excinfo:
+            cli._print_versions()
+
+        assert excinfo.value.code == 1
+        assert "omni-suite: unknown" in capsys.readouterr().out
 
 
 class TestCompatibility:
@@ -58,7 +141,9 @@ class TestCompatibility:
         """--compatibility prints non-empty matrix."""
         result = subprocess.run(
             [CLI, "-m", "omni_suite", "--compatibility"],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT),
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
         )
         assert result.returncode == 0
         assert result.stdout.strip()  # non-empty compatibility matrix
@@ -70,7 +155,9 @@ class TestStatus:
         """status shows all 3 module names."""
         result = subprocess.run(
             [CLI, "-m", "omni_suite", "status"],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT),
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
         )
         assert result.returncode == 0
         assert "OPP" in result.stdout
@@ -81,7 +168,9 @@ class TestStatus:
         """status shows dependency section."""
         result = subprocess.run(
             [CLI, "-m", "omni_suite", "status"],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT),
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
         )
         assert "Dependencies:" in result.stdout
 
@@ -91,7 +180,10 @@ class TestCheck:
         """check --quick completes without error."""
         result = subprocess.run(
             [CLI, "-m", "omni_suite", "check", "--quick"],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT), timeout=30,
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
+            timeout=30,
         )
         assert result.returncode == 0
 
@@ -99,7 +191,10 @@ class TestCheck:
         """check --quick output mentions pandoc."""
         result = subprocess.run(
             [CLI, "-m", "omni_suite", "check", "--quick"],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT), timeout=30,
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
+            timeout=30,
         )
         assert "pandoc" in result.stdout.lower()
 
@@ -110,7 +205,10 @@ class TestCheck:
             pytest.skip("check_readiness.py not found")
         result = subprocess.run(
             [CLI, "-m", "omni_suite", "check", "--readiness"],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT), timeout=180,
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
+            timeout=180,
         )
         assert "Score:" in result.stdout
         assert "Omni Suite" in result.stdout
@@ -121,7 +219,9 @@ class TestPipeline:
         """pipeline --help shows usage text."""
         result = subprocess.run(
             [CLI, "-m", "omni_suite", "pipeline", "--help"],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT),
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
         )
         assert result.returncode == 0
         assert "pipeline" in result.stdout.lower()
@@ -129,16 +229,18 @@ class TestPipeline:
 
     @pytest.mark.xfail(
         reason="Pre-existing CLI behavior: 'omni-suite pipeline' with no args "
-               "exits with code 1 instead of showing help. The CLI's entry "
-               "point raises before typer's help-on-no-args kicks in. "
-               "Real bug in omni_suite/cli.py:main_entry().",
+        "exits with code 1 instead of showing help. The CLI's entry "
+        "point raises before typer's help-on-no-args kicks in. "
+        "Real bug in omni_suite/cli.py:main_entry().",
         strict=False,
     )
     def test_pipeline_no_args_shows_help(self):
         """pipeline with no args prints usage."""
         result = subprocess.run(
             [CLI, "-m", "omni_suite", "pipeline"],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT),
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
         )
         assert result.returncode == 0
         assert "Usage" in result.stdout
@@ -160,11 +262,26 @@ class TestPipeline:
             "PATH": str(_VENV_BIN) + os.pathsep + os.environ.get("PATH", ""),
         }
         result = subprocess.run(
-            [CLI, "-m", "omni_suite", "pipeline", str(docx),
-             "--source-lang", "en", "--target-lang", "zh",
-             "--target-format", "docx",
-             "--output", str(output)],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT), env=env, timeout=300,
+            [
+                CLI,
+                "-m",
+                "omni_suite",
+                "pipeline",
+                str(docx),
+                "--source-lang",
+                "en",
+                "--target-lang",
+                "zh",
+                "--target-format",
+                "docx",
+                "--output",
+                str(output),
+            ],
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
+            env=env,
+            timeout=300,
         )
         # May or may not succeed depending on implementation completeness,
         # but the command must run without crashing
@@ -182,10 +299,21 @@ class TestPipeline:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
         result = subprocess.run(
-            [CLI, "-m", "omni_suite", "pipeline", str(FIXTURE_DOCX),
-             "--dry-run", "--output", str(output)],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT),
-            env=_pipeline_env(), timeout=300,
+            [
+                CLI,
+                "-m",
+                "omni_suite",
+                "pipeline",
+                str(FIXTURE_DOCX),
+                "--dry-run",
+                "--output",
+                str(output),
+            ],
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
+            env=_pipeline_env(),
+            timeout=300,
         )
 
         assert result.returncode == 0, result.stderr
@@ -204,8 +332,11 @@ class TestPipeline:
 
         result = subprocess.run(
             [CLI, "-m", "omni_suite", "pipeline", str(FIXTURE_DOCX), "--gates-only"],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT),
-            env=_pipeline_env(), timeout=300,
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
+            env=_pipeline_env(),
+            timeout=300,
         )
 
         if result.returncode != 0:
@@ -236,15 +367,24 @@ class TestPipeline:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
         result = subprocess.run(
-            [CLI, "-m", "omni_suite", "pipeline", str(FIXTURE_DOCX),
-             "--keep-intermediate", "--target-format", "docx"],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT),
-            env=_pipeline_env(), timeout=300,
+            [
+                CLI,
+                "-m",
+                "omni_suite",
+                "pipeline",
+                str(FIXTURE_DOCX),
+                "--keep-intermediate",
+                "--target-format",
+                "docx",
+            ],
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
+            env=_pipeline_env(),
+            timeout=300,
         )
 
-        assert result.returncode == 0, (
-            f"stdout: {result.stdout}\nstderr: {result.stderr}"
-        )
+        assert result.returncode == 0, f"stdout: {result.stdout}\nstderr: {result.stderr}"
         assert "Pipeline complete" in result.stdout
         assert "Intermediate files kept at:" in result.stdout
         assert temp_dir.exists(), "temp dir must survive with --keep-intermediate"
@@ -255,7 +395,9 @@ class TestUsageAndErrors:
         """No args shows usage."""
         result = subprocess.run(
             [CLI, "-m", "omni_suite"],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT),
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
         )
         assert result.returncode == 0
         assert "Usage" in result.stdout
@@ -264,7 +406,9 @@ class TestUsageAndErrors:
         """Unknown command exits with code 1."""
         result = subprocess.run(
             [CLI, "-m", "omni_suite", "nonexistent"],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT),
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
         )
         assert result.returncode == 1
         assert "Unknown" in result.stdout
@@ -273,7 +417,9 @@ class TestUsageAndErrors:
         """-h flag shows usage."""
         result = subprocess.run(
             [CLI, "-m", "omni_suite", "-h"],
-            capture_output=True, text=True, cwd=str(SUITE_ROOT),
+            capture_output=True,
+            text=True,
+            cwd=str(SUITE_ROOT),
         )
         assert result.returncode == 0
         assert "Usage" in result.stdout
