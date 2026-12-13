@@ -1,4 +1,5 @@
 """omni-suite — suite-level CLI for the Omni document localization pipeline."""
+
 from __future__ import annotations
 
 import importlib
@@ -31,9 +32,7 @@ else:
 
 #: Executable suffixes probed for bare console-script names (pip installs
 #: ``<name>.exe`` launchers into ``Scripts\`` on Windows).
-_WIN_SCRIPT_SUFFIXES: tuple[str, ...] = (
-    (".exe", ".bat", ".cmd", "") if os.name == "nt" else ("",)
-)
+_WIN_SCRIPT_SUFFIXES: tuple[str, ...] = (".exe", ".bat", ".cmd", "") if os.name == "nt" else ("",)
 
 # The three sub-repos, in report order. Single source of truth for both
 # `check` (which runs their test suites) and `status` (which reads their
@@ -168,9 +167,7 @@ def _dispatch(argv: list[str]) -> dict[str, Any]:
         return _print_versions()
     if cmd == "--compatibility":
         return {
-            "compatibility": _JSON.human(
-                lambda: print(_COMPAT_FILE.read_text(encoding="utf-8"))
-            )
+            "compatibility": _JSON.human(lambda: print(_COMPAT_FILE.read_text(encoding="utf-8")))
         }
     if cmd in ("pipeline", "translate"):
         remaining = argv[1:]
@@ -188,9 +185,7 @@ def _dispatch(argv: list[str]) -> dict[str, Any]:
 
     _JSON.human(lambda: print(f"Unknown command: {cmd}"))
     usage = _JSON.human(_print_usage)
-    _JSON.failure(
-        1, "OMNI_UNKNOWN_COMMAND", f"Unknown command: {cmd}", content={"usage": usage}
-    )
+    _JSON.failure(1, "OMNI_UNKNOWN_COMMAND", f"Unknown command: {cmd}", content={"usage": usage})
 
 
 def _resolve_tool(name: str) -> str:
@@ -249,8 +244,7 @@ def _run_pipeline(args: list[str]) -> dict[str, Any]:
     opp = _resolve_tool("opp")
     ol = _resolve_tool("ol")
     orf = _resolve_tool("orf")
-    env = {**os.environ,
-           "OL_CONFIG_PATH": str(suite_root / "config" / "test_universal.yaml")}
+    env = {**os.environ, "OL_CONFIG_PATH": str(suite_root / "config" / "test_universal.yaml")}
     if kwargs.get("fake-llm"):
         env["OMNI_TEST_FAKE_LLM"] = "1"
 
@@ -268,13 +262,40 @@ def _run_pipeline(args: list[str]) -> dict[str, Any]:
     # report at exit. Place it as a sibling of the temp dir instead.
     out_path = output or str(temp_dir.parent / f"{stem}.result.{fmt}")
 
-    opp_cmd = [opp, file_path, "--target-format", "both",
-               "--source-lang", src, "--target-lang", tgt,
-               "--output-dir", str(opp_dir)]
+    opp_cmd = [
+        opp,
+        file_path,
+        "--target-format",
+        "both",
+        "--source-lang",
+        src,
+        "--target-lang",
+        tgt,
+        "--output-dir",
+        str(opp_dir),
+    ]
 
     if dry_run:
-        ol_cmd = [ol, "translate-md", str(opp_dir / f"{stem}.md"), "-s", src, "-t", tgt, "-o", str(ol_dir)]
-        orf_cmd = [orf, "apply-md", str(ol_dir / f"{stem}.md"), "--target-format", fmt, "-o", out_path]
+        ol_cmd = [
+            ol,
+            "translate-md",
+            str(opp_dir / f"{stem}.md"),
+            "-s",
+            src,
+            "-t",
+            tgt,
+            "-o",
+            str(ol_dir),
+        ]
+        orf_cmd = [
+            orf,
+            "apply-md",
+            str(ol_dir / f"{stem}.md"),
+            "--target-format",
+            fmt,
+            "-o",
+            out_path,
+        ]
         print(f"[1/3] OPP would run: {shlex.join(opp_cmd)}")
         print(f"[2/3] OL would run: {shlex.join(ol_cmd)}")
         print(f"[3/3] ORF would run: {shlex.join(orf_cmd)}")
@@ -348,11 +369,11 @@ def _run_pipeline(args: list[str]) -> dict[str, Any]:
             ol_cmd = [ol, "translate-md", str(md_file), "-s", src, "-t", tgt, "-o", str(ol_dir)]
             ol_result = None
             if gates_only:
-                ol_result = subprocess.run(ol_cmd, check=True, env=env, timeout=300,
-                                           capture_output=True, text=True)
+                ol_result = subprocess.run(
+                    ol_cmd, check=True, env=env, timeout=300, capture_output=True, text=True
+                )
             else:
-                subprocess.run(ol_cmd, check=True, env=env, timeout=300,
-                               **_JSON.stage_stdout())
+                subprocess.run(ol_cmd, check=True, env=env, timeout=300, **_JSON.stage_stdout())
             manifest.mark("ol", run_manifest.COMPLETE, str(ol_dir))
             manifest.save(manifest_path)
 
@@ -365,9 +386,13 @@ def _run_pipeline(args: list[str]) -> dict[str, Any]:
             manifest.status = run_manifest.RUN_COMPLETE
             manifest.save(manifest_path)
             print("[gates-only] Skipping ORF backfill — extracting OL quality-gate warnings")
-            warnings_run = subprocess.run([ol, "extract-warnings", str(ol_md)],
-                                          capture_output=True, text=True,
-                                          env=env, timeout=120)
+            warnings_run = subprocess.run(
+                [ol, "extract-warnings", str(ol_md)],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=120,
+            )
             print(warnings_run.stdout, end="")
             if warnings_run.returncode != 0:
                 tail = (ol_result.stdout or "")[-2000:] if ol_result else ""
@@ -382,8 +407,13 @@ def _run_pipeline(args: list[str]) -> dict[str, Any]:
         print(f"[3/3] ORF backfilling → {out_path}")
         manifest.mark("orf", run_manifest.RUNNING)
         manifest.save(manifest_path)
-        subprocess.run([orf, "apply-md", str(ol_md), "--target-format", fmt, "-o", out_path],
-                       check=True, env=env, timeout=120, **_JSON.stage_stdout())
+        subprocess.run(
+            [orf, "apply-md", str(ol_md), "--target-format", fmt, "-o", out_path],
+            check=True,
+            env=env,
+            timeout=120,
+            **_JSON.stage_stdout(),
+        )
         manifest.mark("orf", run_manifest.COMPLETE, out_path)
         manifest.status = run_manifest.RUN_COMPLETE
         manifest.save(manifest_path)
@@ -396,34 +426,43 @@ def _run_pipeline(args: list[str]) -> dict[str, Any]:
         manifest.save(manifest_path)
         _print_partial(manifest)
         print("❌ Interrupted — intermediates kept for --resume-from", file=sys.stderr)
-        _JSON.failure(130, "OMNI_INTERRUPTED",
-                      "Interrupted — intermediates kept for --resume-from",
-                      _manifest_payload(manifest))
+        _JSON.failure(
+            130,
+            "OMNI_INTERRUPTED",
+            "Interrupted — intermediates kept for --resume-from",
+            _manifest_payload(manifest),
+        )
     except subprocess.TimeoutExpired:
         failed = True
         manifest.mark(current_stage, run_manifest.FAILED, "timeout")
         manifest.save(manifest_path)
         _print_partial(manifest)
         print("❌ Timeout: a pipeline step exceeded its time limit", file=sys.stderr)
-        _JSON.failure(1, "CLI_TIMEOUT",
-                      "Timeout: a pipeline step exceeded its time limit",
-                      _manifest_payload(manifest))
+        _JSON.failure(
+            1,
+            "CLI_TIMEOUT",
+            "Timeout: a pipeline step exceeded its time limit",
+            _manifest_payload(manifest),
+        )
     except subprocess.CalledProcessError as e:
         failed = True
         manifest.mark(current_stage, run_manifest.FAILED, f"exit {e.returncode}")
         manifest.save(manifest_path)
         _print_partial(manifest)
         print(f"❌ Pipeline step failed: {e}", file=sys.stderr)
-        _JSON.failure(1, _STAGE_ERROR_CODES.get(current_stage, "OMNI_INTERNAL_ERROR"),
-                      f"Pipeline step failed: {e}", _manifest_payload(manifest))
+        _JSON.failure(
+            1,
+            _STAGE_ERROR_CODES.get(current_stage, "OMNI_INTERNAL_ERROR"),
+            f"Pipeline step failed: {e}",
+            _manifest_payload(manifest),
+        )
     except Exception as e:
         failed = True
         manifest.mark(current_stage, run_manifest.FAILED, type(e).__name__)
         manifest.save(manifest_path)
         _print_partial(manifest)
         print(f"❌ Pipeline error: {e}", file=sys.stderr)
-        _JSON.failure(1, "OMNI_INTERNAL_ERROR", f"Pipeline error: {e}",
-                      _manifest_payload(manifest))
+        _JSON.failure(1, "OMNI_INTERNAL_ERROR", f"Pipeline error: {e}", _manifest_payload(manifest))
 
     finally:
         if keep_intermediate or gates_only:
@@ -432,8 +471,10 @@ def _run_pipeline(args: list[str]) -> dict[str, Any]:
             print(f"Intermediate files kept at: {temp_dir}")
         elif failed or resumed:
             label = "kept for --resume-from" if failed else "kept as run record"
-            print(f"Intermediate files {label} at: {temp_dir}",
-                  file=sys.stderr if failed else sys.stdout)
+            print(
+                f"Intermediate files {label} at: {temp_dir}",
+                file=sys.stderr if failed else sys.stdout,
+            )
         else:
             shutil.rmtree(temp_dir, ignore_errors=True)
 
@@ -459,9 +500,7 @@ def _llm_config_summary() -> dict[str, Any]:
     # consumer contract: a complete generic triple must still be reported as
     # "openai-compatible-endpoint" so downstream code can tell an explicitly
     # pinned endpoint from a profile-resolved pool.
-    triple = all(
-        os.environ.get(k) for k in ("LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY")
-    )
+    triple = all(os.environ.get(k) for k in ("LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY"))
     if triple:
         mode = "openai-compatible-endpoint"
     elif available:
@@ -480,9 +519,7 @@ def _llm_config_summary() -> dict[str, Any]:
     }
 
 
-def _manifest_payload(
-    manifest: run_manifest.RunManifest, **extra: Any
-) -> dict[str, Any]:
+def _manifest_payload(manifest: run_manifest.RunManifest, **extra: Any) -> dict[str, Any]:
     """Machine payload for a pipeline run: manifest summary + stage states."""
     return {
         "run": manifest.summary(),
@@ -564,18 +601,23 @@ def _run_module_tests(suite_root: Path) -> dict[str, Any]:
         print(f"  Running {name} tests...")
         result = subprocess.run(
             [sys.executable, "-m", "pytest", str(path / "tests"), "-q", "--no-header"],
-            capture_output=True, text=True, timeout=600, cwd=str(suite_root),
+            capture_output=True,
+            text=True,
+            timeout=600,
+            cwd=str(suite_root),
         )
         lines = result.stdout.strip().split("\n")
         last = lines[-1] if lines else "(no output)"
         passed = " passed" in last
         print(f"  {name}: {'✅' if passed else '❌'} {last}")
-        results.append({
-            "module": name,
-            "status": "passed" if passed else "failed",
-            "returncode": result.returncode,
-            "summary": last,
-        })
+        results.append(
+            {
+                "module": name,
+                "status": "passed" if passed else "failed",
+                "returncode": result.returncode,
+                "summary": last,
+            }
+        )
     return {"modules": results}
 
 
@@ -618,9 +660,7 @@ def _module_available(name: str) -> bool:
     return True
 
 
-def _print_status(
-    suite_text: str, modules: dict[str, str], dependencies: dict[str, Any]
-) -> None:
+def _print_status(suite_text: str, modules: dict[str, str], dependencies: dict[str, Any]) -> None:
     print(f"Omni Suite: {suite_text}")
     print()
 
@@ -631,7 +671,9 @@ def _print_status(
     print("Dependencies:")
     print(f"  pandoc:       {dependencies['pandoc'] or '❌ not found'}")
     print(f"  weasyprint:   {'✅' if dependencies['weasyprint'] else '❌ not installed'}")
-    print(f"  aspose.email: {'✅ (.msg available)' if dependencies['aspose.email'] else '❌ not installed (.msg requires)'}")
+    print(
+        f"  aspose.email: {'✅ (.msg available)' if dependencies['aspose.email'] else '❌ not installed (.msg requires)'}"
+    )
     print(f"  FAKE_LLM:     {'set' if dependencies['fake_llm'] else 'not set'}")
 
 
@@ -648,8 +690,7 @@ def _run_readiness_check(args: list[str]) -> dict[str, Any]:
     cmd = [sys.executable, str(checker)]
     if "--verbose" in args or "-v" in args:
         cmd.append("--verbose")
-    result = subprocess.run(cmd, cwd=Path(__file__).parent.parent,
-                            **_JSON.stage_stdout())
+    result = subprocess.run(cmd, cwd=Path(__file__).parent.parent, **_JSON.stage_stdout())
     content = {
         "checker": str(checker),
         "returncode": result.returncode,
@@ -688,22 +729,46 @@ def _read_repo_version(path: Path) -> str:
     return "N/A (not found)"
 
 
+def _suite_version() -> str:
+    """Suite version: installed metadata first, source-checkout ``VERSION`` second.
+
+    A non-editable install ships no ``VERSION`` file next to the package
+    (e2e-test-suite#524), so the distribution metadata is the only reliable
+    source there. In a source checkout the metadata may be absent, and the
+    ``VERSION`` file (last non-empty line; the first lines are comments) is
+    the fallback. Returns ``""`` when neither source is available.
+    """
+    try:
+        return importlib.metadata.version("omni-suite")
+    except Exception:
+        pass
+    try:
+        lines = _VERSION_FILE.read_text(encoding="utf-8").strip().splitlines()
+        return lines[-1].strip() if lines else ""
+    except Exception:
+        return ""
+
+
 def _print_version() -> dict[str, Any]:
-    """Print the suite version file, exactly as ``--version`` always has."""
-    text = _JSON.human(
-        lambda: print(_VERSION_FILE.read_text(encoding="utf-8").strip())
-    )
-    return {"version": _read_repo_version(_VERSION_FILE), "text": text}
+    """Print the suite version; never traceback when it cannot be resolved."""
+    value = _suite_version()
+    if not value:
+        _JSON.human(lambda: print("unknown"))
+        _JSON.failure(1, "OMNI_VERSION_UNKNOWN", "Suite version unavailable")
+    text = _JSON.human(lambda: print(value))
+    return {"version": value, "text": text}
 
 
 def _print_versions() -> dict[str, Any]:
     """Print all 4 component versions.
 
-    The suite comes from its ``VERSION`` file; each member comes from the
-    installed release metadata (the suite consumes pinned PyPI releases since
-    suite#502, so there is no member source tree to read).
+    The suite comes from :func:`_suite_version` (installed metadata, else the
+    ``VERSION`` file); each member comes from the installed release metadata
+    (the suite consumes pinned PyPI releases since suite#502, so there is no
+    member source tree to read).
     """
-    versions = {"omni-suite": _read_repo_version(_VERSION_FILE)}
+    suite = _suite_version()
+    versions = {"omni-suite": suite or "unknown"}
     versions.update({label: _installed_version(dist) for label, dist in _MEMBER_DISTS})
 
     def emit() -> None:
@@ -711,6 +776,13 @@ def _print_versions() -> dict[str, Any]:
             print(f"{label}: {value}")
 
     _JSON.human(emit)
+    if not suite:
+        _JSON.failure(
+            1,
+            "OMNI_VERSION_UNKNOWN",
+            "Suite version unavailable",
+            content={"versions": versions},
+        )
     return {"versions": versions}
 
 

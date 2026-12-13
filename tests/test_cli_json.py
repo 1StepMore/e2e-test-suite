@@ -12,18 +12,23 @@ did not move:
 * the same command without ``--json`` is byte-identical to before the flag
   existed — asserted two ways, because a static golden of ``--version`` alone
   would pin the *version numbers* and go stale on every legitimate bump: a
-  golden snapshot of the pre-change bytes, plus mode parity (the stderr of a
+  golden snapshot of the plain ``--version`` output (regenerate with
+  ``--golden-capture`` on a legitimate bump), plus mode parity (the stderr of a
   ``--json`` run IS the stdout of the plain run, byte for byte) for the
   renderers this change rewrote (``status``, ``check --quick``, usage).
 """
+
 from __future__ import annotations
 
 import functools
+import importlib.metadata
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tomllib
 import uuid
 from pathlib import Path
 
@@ -67,12 +72,31 @@ def _envelope(result: subprocess.CompletedProcess[str]) -> dict:
 
 
 def _version_file_value() -> str:
-    """The first non-comment line of ``VERSION`` — the value ``--versions`` prints."""
+    """The value line of ``VERSION`` (the first lines are comments)."""
     for line in (SUITE_ROOT / "VERSION").read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
         if stripped and not stripped.startswith("#"):
             return stripped
     raise AssertionError("VERSION file has no value line")
+
+
+def _expected_suite_version() -> str:
+    """What ``--version`` must print: installed metadata, else the ``VERSION`` file.
+
+    Mirrors :func:`omni_suite.cli._suite_version` (e2e-test-suite#524): an
+    installed distribution has no ``VERSION`` file next to the package, so the
+    release metadata is authoritative; a bare source tree falls back to the file.
+    """
+    try:
+        return importlib.metadata.version("omni-suite")
+    except importlib.metadata.PackageNotFoundError:
+        return _version_file_value()
+
+
+def _pyproject_version() -> str:
+    """``pyproject.toml [project].version`` — the single source of truth."""
+    pyproject = tomllib.loads((SUITE_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    return pyproject["project"]["version"]
 
 
 class TestVersionEnvelope:
@@ -87,13 +111,13 @@ class TestVersionEnvelope:
         assert payload["error"] is None
         assert payload["exit_code"] == 0
         assert payload["command"] == "--version"
-        assert payload["content"]["version"] == _version_file_value()
+        assert payload["content"]["version"] == _expected_suite_version()
 
     def test_version_human_text_moved_to_stderr(self):
         result = _run("--json", "--version")
 
         _envelope(result)  # stdout is the envelope line and nothing else
-        assert "Suite version" in result.stderr, result.stderr
+        assert _expected_suite_version() in result.stderr, result.stderr
 
 
 class TestSuccessEnvelope:
@@ -162,8 +186,12 @@ class TestFailureEnvelope:
         run_id = f"cli-json-{uuid.uuid4().hex[:10]}"
         try:
             result = _run(
-                "--json", "pipeline", str(tmp_path / "does-not-exist.docx"),
-                "--gates-only", "--run-id", run_id,
+                "--json",
+                "pipeline",
+                str(tmp_path / "does-not-exist.docx"),
+                "--gates-only",
+                "--run-id",
+                run_id,
             )
 
             assert result.returncode == 1
@@ -186,9 +214,17 @@ class TestFailureEnvelope:
         run_id = f"cli-json-{uuid.uuid4().hex[:10]}"
         try:
             result = _run(
-                "--json", "pipeline", str(FIXTURE_DOCX), "--fake-llm",
-                "--target-format", "docx", "--output", str(tmp_path / "out.docx"),
-                "--run-id", run_id, timeout=300,
+                "--json",
+                "pipeline",
+                str(FIXTURE_DOCX),
+                "--fake-llm",
+                "--target-format",
+                "docx",
+                "--output",
+                str(tmp_path / "out.docx"),
+                "--run-id",
+                run_id,
+                timeout=300,
             )
 
             assert result.returncode == 0, result.stderr
@@ -217,10 +253,18 @@ class TestNonRegression:
         )
         assert result.stdout == GOLDEN_VERSION.read_text(encoding="utf-8")
 
-    def test_version_stdout_is_the_version_file_verbatim(self):
-        expected = (SUITE_ROOT / "VERSION").read_text(encoding="utf-8").strip() + "\n"
+    def test_version_stdout_is_a_bare_version_and_matches_pyproject(self):
+        """Contract: ``--version`` prints one version number plus a newline.
 
-        assert _run("--version").stdout == expected
+        The comment header of ``VERSION`` is file documentation for humans, not
+        CLI output, and a wheel install ships no ``VERSION`` file at all
+        (e2e-test-suite#524) — so ``pyproject.toml [project].version`` is the
+        single source of truth this output must match.
+        """
+        stdout = _run("--version").stdout
+
+        assert re.fullmatch(r"\d+\.\d+\.\d+\n", stdout), repr(stdout)
+        assert stdout == _pyproject_version() + "\n"
 
     def test_status_stderr_equals_plain_stdout(self):
         assert _run("--json", "status").stderr == _run("status").stdout
