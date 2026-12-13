@@ -83,6 +83,38 @@ def _ol_probe_config() -> Path:
     return dst
 
 
+def _opp_probe_dir() -> Path:
+    """OPP 错配注入点用的临时目录（含一份缺必需键的 config）。"""
+    d = Path(tempfile.gettempdir()) / "opp-l2probe"
+    d.mkdir(parents=True, exist_ok=True)
+    bad = d / "bad-config.yaml"
+    body = "# 缺 html / ocr 等必需键，且不是一份合法 config\nllm:\n  provider: nowhere\n"
+    if not bad.is_file() or bad.read_text(encoding="utf-8") != body:
+        bad.write_text(body, encoding="utf-8")
+    (d / "out").mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _opp_probe_input() -> Path:
+    """一份仓内自带的合法 docx（OPP 不接受 md 作输入）。"""
+    return repo_path("Omni_Pre_Processor") / "batch_test" / "phase0_office" / "with_lists.docx"
+
+
+def _orf_probe_dir() -> Path:
+    """ORF 错误码分支用的干净工作目录（带一份合法输入）。
+
+    为什么不直接在仓里跑：仓根/仓内 cwd 会命中仓库自带的模板与缓存，
+    量到的不是「用户装完后在任意目录跑」的现场。
+    """
+    d = Path(tempfile.gettempdir()) / "orf-l2probe"
+    d.mkdir(parents=True, exist_ok=True)
+    src = d / "in.md"
+    body = "# probe\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"
+    if not src.is_file() or src.read_text(encoding="utf-8") != body:
+        src.write_text(body, encoding="utf-8")
+    return d
+
+
 def _neutral_cwd() -> Path:
     """一个既不属于任何仓、也没有 .env/config 的目录。
 
@@ -794,7 +826,64 @@ def cells() -> list[Cell]:
                     },
                     "从兄弟仓目录跑自检，不许把兄弟仓的 config 报成本仓的（OPP#203）",
                 ),
-                A("three-misconfig", "todo", {"why": "要造注入点；S2"}),
+                A(
+                    "config-not-found",
+                    "cmd",
+                    {
+                        "argv": [
+                            opp_bin, str(_opp_probe_input()), "--target-format", "md",
+                            "--config", "/nonexistent/opp-config.yaml", "--json",
+                        ],
+                        "cwd": _neutral_cwd(),
+                        "expect_rc": 2,
+                        "must_contain": r"OPP_CONFIG_NOT_FOUND",
+                    },
+                    "--json 下「config 路径不存在」要给独立 code（OPP#206）",
+                ),
+                A(
+                    "config-invalid",
+                    "cmd",
+                    {
+                        "argv": [
+                            opp_bin, str(_opp_probe_input()), "--target-format", "md",
+                            "--config", str(_opp_probe_dir() / "bad-config.yaml"), "--json",
+                        ],
+                        "cwd": _neutral_cwd(),
+                        "expect_rc": 2,
+                        "must_contain": r"OPP_CONFIG_INVALID",
+                    },
+                    "--json 下「config 内容非法」要与路径不存在区分（OPP#206）",
+                ),
+                A(
+                    "output-unwritable",
+                    "cmd",
+                    {
+                        "argv": [
+                            opp_bin, str(_opp_probe_input()), "--target-format", "md",
+                            "--output-dir", "/proc/nope", "--json",
+                        ],
+                        "cwd": _neutral_cwd(),
+                        "expect_rc": 1,
+                        "must_contain": r"OPP_OUTPUT_UNWRITABLE",
+                        "must_not_contain": r"Traceback \(most recent call last\)",
+                    },
+                    "--json 下「输出目录不可写」要给 code，不许裸 traceback（OPP#206）",
+                ),
+                A(
+                    "happy-extract",
+                    "cmd",
+                    {
+                        # 对照组：证明上面三条不是「怎么跑都红」。
+                        "argv": [
+                            opp_bin, str(_opp_probe_input()), "--target-format", "md",
+                            "--output-dir", str(_opp_probe_dir() / "out"), "--json",
+                        ],
+                        "cwd": _neutral_cwd(),
+                        "expect_rc": 0,
+                        "must_contain": r'"success"\s*:\s*true',
+                    },
+                    "对照组：合法输入 rc=0 且 --json 报 success=true",
+                ),
             ],
         ),
         Cell(
@@ -896,7 +985,45 @@ def cells() -> list[Cell]:
             "L2",
             orf,
             "错误码分支有修法",
-            [A("error-branches", "todo", {"why": "要枚举错误码并逐条给修法；S2"})],
+            [
+                A(
+                    "usage-error-json",
+                    "cmd",
+                    {
+                        # 输入文件不存在：agent 必须能读出「这是哪一类错」。
+                        # 契约见 docs/rules/conversion-contract.md R3（--json 必须给
+                        # {"success": false, "errors": [{code, message}]}）。
+                        "argv": [orf_bin, "apply-md", "nope.md", "-t", "docx", "--json"],
+                        "cwd": _orf_probe_dir(),
+                        "expect_rc": 2,
+                        "must_contain": r"USAGE_ERROR",
+                    },
+                    "--json 下「输入不存在」要给机器可读 code（ORF#156）",
+                ),
+                A(
+                    "bad-format-json",
+                    "cmd",
+                    {
+                        "argv": [orf_bin, "apply-md", "in.md", "-t", "zzz", "--json"],
+                        "cwd": _orf_probe_dir(),
+                        "expect_rc": 2,
+                        "must_contain": r"USAGE_ERROR",
+                    },
+                    "--json 下「格式拼错」要给机器可读 code（ORF#156）",
+                ),
+                A(
+                    "happy-path-json",
+                    "cmd",
+                    {
+                        # 对照组：证明上面两条不是「怎么跑都红」。
+                        "argv": [orf_bin, "apply-md", "in.md", "-t", "docx", "--json"],
+                        "cwd": _orf_probe_dir(),
+                        "expect_rc": 0,
+                        "must_contain": r'"success"\s*:\s*true',
+                    },
+                    "对照组：合法转换 rc=0 且 --json 报 success=true",
+                ),
+            ],
         ),
         Cell(
             "orf-L3",
