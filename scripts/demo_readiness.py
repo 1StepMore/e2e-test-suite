@@ -64,6 +64,26 @@ def repo_path(name: str) -> Path:
     return PROJ / name
 
 
+def repo_state(repo: str) -> dict:
+    """记录被测量的仓在什么状态（没有 sha 的读数不可复算）。"""
+    d = repo_path(repo)
+    if not (d / ".git").exists():
+        return {"repo": repo, "present": False}
+
+    def g(*args):
+        r = run_cmd(["git", *args], d, 15)
+        return r["out"].strip()
+
+    return {
+        "repo": repo,
+        "present": True,
+        "branch": g("rev-parse", "--abbrev-ref", "HEAD"),
+        "sha": g("rev-parse", "--short", "HEAD"),
+        # 本地协作产物不算脏：dispatch_fix.sh 用 flock 打开的标记文件
+        "dirty": bool(g("status", "--porcelain", "--", ".", ":(exclude).coding-agent.lock")),
+    }
+
+
 def bin_of(repo: str, name: str) -> Path:
     return repo_path(repo) / ".venv" / "bin" / name
 
@@ -300,6 +320,16 @@ def cells() -> list[Cell]:
                         "env_unset": list(openai_seam) + ["AUTOINFO_LLM_API_KEY"],
                     },
                     "没有模型时必须给 blocked:no-llm-key + 修法，不许瞎跑",
+                ),
+                A(
+                    "verdict-line",
+                    "cmd",
+                    {
+                        "argv": [ai_bin, "doctor"],
+                        "cwd": repo_path(ai),
+                        "must_contain": r"(?im)^\s*(doctor:)?\s*(ready|degraded|blocked|ok\b|结论)",
+                    },
+                    "逐项输出必须收在一个总判决上（AutoInfo#1084：18 个 ❌ 仍 rc=0）",
                 ),
                 A(
                     "dead-endpoint-detected",
@@ -559,6 +589,22 @@ def cells() -> list[Cell]:
                     "401 分支有书面处置",
                 ),
                 A(
+                    "doctor-detects-missing-key",
+                    "cmd",
+                    {
+                        "argv": [ol_bin, "doctor"],
+                        "cwd": repo_path(ol),
+                        "expect_rc": 1,
+                        "env_unset": [
+                            "ZHIPU_API_KEY",
+                            "OPENAI_API_KEY",
+                            "OPENAI_BASE_URL",
+                            "OMNI_AGENT_LLM_API_KEY",
+                        ],
+                    },
+                    "没 key 时 doctor 必须 FAIL —— 否则 5/5 PASS 是假绿（OL#243）",
+                ),
+                A(
                     "429-timeout",
                     "grep",
                     {
@@ -672,7 +718,19 @@ def cells() -> list[Cell]:
             "L2",
             opp,
             "凭据/目录错配出码",
-            [A("three-misconfig", "todo", {"why": "要造注入点；S2"})],
+            [
+                A(
+                    "config-not-hijacked",
+                    "cmd",
+                    {
+                        "argv": [opp_bin, "doctor"],
+                        "cwd": repo_path(orf),
+                        "must_not_contain": r"Omni_Re_Formatter[/\\]config",
+                    },
+                    "从兄弟仓目录跑自检，不许把兄弟仓的 config 报成本仓的（OPP#203）",
+                ),
+                A("three-misconfig", "todo", {"why": "要造注入点；S2"}),
+            ],
         ),
         Cell(
             "opp-L3",
@@ -918,8 +976,10 @@ def main(argv=None) -> int:
     counts = {
         k: sum(1 for r in results if r["status"] == k) for k in ("green", "red", "blocked", "todo")
     }
+    measured = sorted({c["repo"] for c in results})
     payload = {
         "schema": "demo-readiness/v1",
+        "repo_states": [repo_state(r) for r in measured],
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "out_dir": str(outdir),
         "cells": results,
@@ -937,6 +997,11 @@ def main(argv=None) -> int:
         f"- 生成：{payload['generated_at']}",
         f"- 读数：**绿 {counts['green']} / 红 {counts['red']} / ⛔ {counts['blocked']} / 未造断言 {counts['todo']}**",
         f"- 证据：`{outdir}`",
+        "- 被测量仓："
+        + "；".join(
+            f"`{st['repo']}@{st.get('sha', '?')}{'*' if st.get('dirty') else ''}`"
+            for st in payload["repo_states"]
+        ),
         "",
         "| 格 | 面 | 仓 | 这一格要证明什么 | 状态 | 读数 |",
         "|:--|:--|:--|:--|:--|:--|",
