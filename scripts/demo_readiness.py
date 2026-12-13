@@ -1,0 +1,968 @@
+#!/usr/bin/env python3
+"""demo_readiness.py — 五仓 × 六面 = 30 格的「demo 可交付」尺子。
+
+这一格的唯一职责：**测量**，不改任何产品代码。
+每格 = 一条命令（或一条静态断言）+ 一个 assert + 证据路径 + 一句人话。
+
+状态语义（四态，别混）：
+  green   断言通过
+  red     断言存在且失败 —— 这是产品缺陷，必须提 issue
+  blocked 环境缺（仓/venv/二进制/凭据不在），不是产品缺陷；已声明的记 ⛔
+  todo    这一格**尺子本身还没造出来**（还没有能判的断言）——
+          不许把 todo 算成 green，也不许把它伪装成红
+
+用法：
+  python scripts/demo_readiness.py                 # 人读表格
+  python scripts/demo_readiness.py --json          # 机读（含逐格证据路径）
+  python scripts/demo_readiness.py --face L1       # 只跑一面（S1 收口用）
+  python scripts/demo_readiness.py --only ai-L1,ol-L3
+  python scripts/demo_readiness.py --md out.md --out-dir <dir>   # 写证据
+退出码：全绿 0；有 red / todo 1；只有 blocked 且都声明过 0。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+WS = Path(os.environ.get("HERMES_WORKSPACE", "/mnt/d/Hermes-Workspace"))
+PROJ = WS / "01-Projects"
+DEV = WS / "00-Records/dev-assets"
+
+
+# ─────────────────────────── 断言 ───────────────────────────
+@dataclass
+class A:
+    """一条断言。kind 决定 spec 怎么用。"""
+
+    label: str
+    kind: str  # cmd | file | grep | yaml_count | todo
+    spec: dict = field(default_factory=dict)
+    human: str = ""  # 这句是给主人看的：为什么它能判
+    timeout: int = 180
+
+
+@dataclass
+class Cell:
+    id: str
+    face: str
+    repo: str
+    title: str
+    asserts: list[A]
+    declared: bool = False  # ⛔ 已由 owner 声明（凭据缺等）
+    note: str = ""
+
+
+def repo_path(name: str) -> Path:
+    return PROJ / name
+
+
+def bin_of(repo: str, name: str) -> Path:
+    return repo_path(repo) / ".venv" / "bin" / name
+
+
+def py_of(repo: str) -> Path:
+    return repo_path(repo) / ".venv" / "bin" / "python"
+
+
+# ─────────────────────────── 执行 ───────────────────────────
+def run_cmd(
+    argv: list[str],
+    cwd: Path,
+    timeout: int,
+    env_extra: dict | None = None,
+    env_unset: list[str] | None = None,
+):
+    env = dict(os.environ)
+    for k in env_unset or []:
+        env.pop(k, None)
+    env.setdefault("PYTHONIOENCODING", "utf-8")
+    env.setdefault("NO_COLOR", "1")
+    env.setdefault("TERM", "dumb")
+    if env_extra:
+        env.update(env_extra)
+    t0 = time.time()
+    try:
+        p = subprocess.run(
+            argv, cwd=str(cwd), timeout=timeout, capture_output=True, text=True, env=env
+        )
+        return {
+            "rc": p.returncode,
+            "out": (p.stdout or "") + (p.stderr or ""),
+            "secs": round(time.time() - t0, 1),
+        }
+    except subprocess.TimeoutExpired as e:
+        return {
+            "rc": 124,
+            "out": (e.stdout or "") if isinstance(e.stdout, str) else "",
+            "secs": round(time.time() - t0, 1),
+            "timeout": True,
+        }
+    except FileNotFoundError as e:
+        return {"rc": 127, "out": f"FileNotFoundError: {e}", "secs": 0, "missing": True}
+
+
+MISSING_SIG = re.compile(
+    r"command not found|FileNotFoundError|No such file or directory|ModuleNotFoundError", re.I
+)
+
+
+def eval_assert(a: A, outdir: Path):
+    """返回 (status, detail, evidence_text)。"""
+    if a.kind == "todo":
+        return "todo", a.spec.get("why", "断言未实现"), ""
+
+    if a.kind == "cmd":
+        argv = [str(x) for x in a.spec["argv"]]
+        cwd = Path(a.spec.get("cwd", "."))
+        if not cwd.exists():
+            return "blocked", f"cwd 不存在：{cwd}", ""
+        exe = Path(argv[0])
+        if "/" in str(exe) and not exe.exists():
+            return "blocked", f"可执行不存在：{exe}", ""
+        r = run_cmd(argv, cwd, a.timeout, a.spec.get("env"), a.spec.get("env_unset"))
+        ev = f"$ {' '.join(argv)}\n(rc={r['rc']}, {r['secs']}s)\n{r['out']}"
+        expect = a.spec.get("expect_rc", 0)
+        if r["rc"] == 124:
+            return "red", f"超时 {a.timeout}s（rc=124）", ev
+        if r["rc"] == 127 or (r["rc"] != expect and MISSING_SIG.search(r["out"])):
+            return "blocked", f"环境缺：{r['out'].strip().splitlines()[:1]}", ev
+        if r["rc"] != expect:
+            return "red", f"rc={r['rc']}（期望 {expect}）", ev
+        pat = a.spec.get("must_contain")
+        if pat and not re.search(pat, r["out"], re.M):
+            return "red", f"输出里没有 /{pat}/", ev
+        pat2 = a.spec.get("must_not_contain")
+        if pat2 and re.search(pat2, r["out"], re.M):
+            return "red", f"输出里出现了不该有的 /{pat2}/", ev
+        return "green", f"rc=0，{r['secs']}s", ev
+
+    if a.kind == "file":
+        p = Path(a.spec["path"])
+        if not p.exists():
+            return "red", f"文件不存在：{p}", ""
+        txt = p.read_text(encoding="utf-8", errors="replace")
+        ev = f"# {p}  ({len(txt)} chars)\n" + "\n".join(txt.splitlines()[:15])
+        pat = a.spec.get("must_contain")
+        if pat and not re.search(pat, txt, re.M):
+            return "red", f"文件里没有 /{pat}/", ev
+        return "green", f"{len(txt)} chars", ev
+
+    if a.kind == "grep":
+        root = Path(a.spec["root"])
+        if not root.exists():
+            return "blocked", f"目录不存在：{root}", ""
+        pat = re.compile(a.spec["pattern"], re.M)
+        hits, files = 0, []
+        glob = a.spec.get("glob", "*.py")
+        for f in root.rglob(glob):
+            if any(part in {".venv", "node_modules", "__pycache__", ".git"} for part in f.parts):
+                continue
+            try:
+                t = f.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            n = len(pat.findall(t))
+            if n:
+                hits += n
+                files.append(f"{f.relative_to(root)}×{n}")
+        need = a.spec.get("min", 1)
+        ev = f"# grep /{a.spec['pattern']}/ in {root}/{glob} → {hits} hits\n" + "\n".join(
+            files[:20]
+        )
+        if hits < need:
+            return "red", f"命中 {hits} < 期望 {need}", ev
+        return "green", f"命中 {hits}", ev
+
+    if a.kind == "yaml_count":
+        try:
+            import yaml  # noqa: PLC0415
+        except ImportError:
+            return "blocked", "缺 pyyaml", ""
+        p = Path(a.spec["path"])
+        if not p.exists():
+            return "red", f"文件不存在：{p}", ""
+        d = yaml.safe_load(p.read_text(encoding="utf-8"))
+        node = d
+        for k in a.spec["path_keys"]:
+            node = node[k]
+        n = len(node)
+        ev = f"# {p} keys={a.spec['path_keys']} → {n} 项"
+        want = a.spec.get("expect")
+        if want is not None and n != want:
+            return "red", f"{n} 项（期望 {want}）", ev
+        return "green", f"{n} 项", ev
+
+    if a.kind == "yaml_dim_sum":
+        try:
+            import yaml  # noqa: PLC0415
+        except ImportError:
+            return "blocked", "缺 pyyaml", ""
+        p = Path(a.spec["path"])
+        if not p.exists():
+            return "red", f"文件不存在：{p}", ""
+        d = yaml.safe_load(p.read_text(encoding="utf-8"))
+        node = d
+        for k in a.spec["path_keys"]:
+            node = node[k]
+        field = a.spec.get("field", "items")
+        total = sum(len(x.get(field) or []) for x in node)
+        per = ", ".join(str(len(x.get(field) or [])) for x in node)
+        ev = f"# {p} keys={a.spec['path_keys']} dims={len(node)} items=[{per}] total={total}"
+        if a.spec.get("expect_dims") is not None and len(node) != a.spec["expect_dims"]:
+            return "red", f"{len(node)} 维（期望 {a.spec['expect_dims']}）", ev
+        if a.spec.get("expect_total") is not None and total != a.spec["expect_total"]:
+            return "red", f"共 {total} 项（期望 {a.spec['expect_total']}）", ev
+        return "green", f"{len(node)} 维 / {total} 项", ev
+
+    return "blocked", f"未知断言类型 {a.kind}", ""
+
+
+# ─────────────────────────── 30 格 ───────────────────────────
+def cells() -> list[Cell]:
+    ai, am, ol, opp, orf = (
+        "AutoInfo",
+        "AutoMedia-repo",
+        "Omni_Localizer",
+        "Omni_Pre_Processor",
+        "Omni_Re_Formatter",
+    )
+    # 本机免费桥（等价于主人机器上的一个「现成模型端点」）。用 OPENAI_* 是因为
+    # AutoInfo 的阶梯第 1 级认的就是这组协议标准变量名；OMNI_AGENT_LLM_* 它不认（已开单）。
+    openai_seam = {
+        "OPENAI_BASE_URL": "http://127.0.0.1:8787/v1",
+        "OPENAI_API_KEY": "local-free-bridge",
+        "OPENAI_MODEL": "deepseek-v4.1-flash",
+    }
+    ai_bin, ai_py = bin_of(ai, "autoinfo"), py_of(ai)
+    am_bin = bin_of(am, "automedia")
+    ol_bin, opp_bin, orf_bin = bin_of(ol, "ol"), bin_of(opp, "opp"), bin_of(orf, "orf")
+
+    return [
+        # ── AutoInfo ──────────────────────────────────────────
+        Cell(
+            "ai-L1",
+            "L1",
+            ai,
+            "装完能自检，缺件给安装令",
+            [
+                A(
+                    "doctor",
+                    "cmd",
+                    {"argv": [ai_bin, "doctor"], "cwd": repo_path(ai)},
+                    "doctor 是本仓自己的自检入口；rc=0 = 装好了",
+                ),
+                A(
+                    "agent-ready",
+                    "cmd",
+                    {
+                        "argv": [ai_py, "scripts/agent_ready.py"],
+                        "cwd": repo_path(ai),
+                        "must_contain": r"\[OK \] llm",
+                        "env": openai_seam,
+                    },
+                    "agent_ready 是产品对 agent 的开工契约（#884）；给了模型才判得动",
+                ),
+            ],
+        ),
+        Cell(
+            "ai-L2",
+            "L2",
+            ai,
+            "三类错配各出确定性码 + 模型梯度三态",
+            [
+                A(
+                    "gradient-ok",
+                    "cmd",
+                    {
+                        "argv": [ai_py, "scripts/agent_ready.py"],
+                        "cwd": repo_path(ai),
+                        "must_contain": r"ladder step 1",
+                        "env": openai_seam,
+                    },
+                    "梯度第 1 级（harness 注入）能被识别",
+                ),
+                A(
+                    "gradient-blocked",
+                    "cmd",
+                    {
+                        "argv": [ai_py, "scripts/agent_ready.py"],
+                        "cwd": repo_path(ai),
+                        "expect_rc": 2,
+                        "must_contain": r"blocked:no-llm-key",
+                        "env_unset": list(openai_seam) + ["AUTOINFO_LLM_API_KEY"],
+                    },
+                    "没有模型时必须给 blocked:no-llm-key + 修法，不许瞎跑",
+                ),
+                A(
+                    "dead-endpoint-detected",
+                    "todo",
+                    {
+                        "why": "agent_ready 只查存在性不联网（设计如此）：错 base_url 在自检里看不出来 ⇒ 要么加 --probe，要么在文档里写清这是边界"
+                    },
+                ),
+            ],
+            note="三态：注入 ok / 不注入 blocked:no-llm-key / 错端点（现无探活）",
+        ),
+        Cell(
+            "ai-L3",
+            "L3",
+            ai,
+            "声明面每条 feature 有非交互命令",
+            [
+                A(
+                    "help-surface",
+                    "cmd",
+                    {"argv": [ai_bin, "--help"], "cwd": repo_path(ai), "must_contain": "Commands"},
+                    "子命令清单可读 = agent 能自己发现能做什么",
+                ),
+                A(
+                    "spec-99",
+                    "yaml_dim_sum",
+                    {
+                        "path": repo_path(ai) / "docs/dev/specs/end-user-matrix.yaml",
+                        "path_keys": ["report_demand", "dimensions"],
+                        "expect_dims": 5,
+                        "expect_total": 99,
+                    },
+                    "spec 的报表需求面 = 5 维 99 项（声明面的分母）",
+                ),
+                A(
+                    "implemented-has-cmd",
+                    "todo",
+                    {
+                        "why": "spec 里 implemented/command 字段数为 0 —— 声明面还没写成「一条命令 + --json」的机器可读映射，这是 S3 的活"
+                    },
+                ),
+            ],
+        ),
+        Cell(
+            "ai-L4",
+            "L4",
+            ai,
+            "产物可读，fallback 不许冒充 L3",
+            [
+                A(
+                    "real-run",
+                    "todo",
+                    {
+                        "why": "要真跑 report/tutorial 两条并打开产物；当前 v9 卷 ai-report-md-medical(#1082)、ai-tutorial-md-aicom(#1076) 两红，先修再验"
+                    },
+                )
+            ],
+        ),
+        Cell(
+            "ai-L5",
+            "L5",
+            ai,
+            "错误码有处置 + 重入不覆写",
+            [
+                A(
+                    "known-issues",
+                    "file",
+                    {"path": repo_path(ai) / "docs/dev/KNOWN_ISSUES.md"},
+                    "失败处置表存在",
+                ),
+                A(
+                    "no-overwrite-regression",
+                    "grep",
+                    {
+                        "root": repo_path(ai) / "tests",
+                        "pattern": r"def test_\w*no_overwrite",
+                        "min": 1,
+                    },
+                    "#1069（配置被覆写）类缺陷要有回归测试兜住",
+                ),
+            ],
+        ),
+        Cell(
+            "ai-L6",
+            "L6",
+            ai,
+            "升级/回退可实跑，哨兵 0 新红",
+            [
+                A(
+                    "restore-runbook",
+                    "grep",
+                    {
+                        "root": repo_path(ai) / "docs",
+                        "glob": "*.md",
+                        "pattern": r"validate-restore|rollback|回退",
+                        "min": 1,
+                    },
+                    "回退要有文案，不然 agent 出错只能猜",
+                ),
+                A("sentinel-diff", "todo", {"why": "要跑升级前后两轮哨兵；S5 造"}),
+            ],
+        ),
+        # ── AutoMedia ─────────────────────────────────────────
+        Cell(
+            "am-L1",
+            "L1",
+            am,
+            "装完能自检",
+            [
+                A(
+                    "version",
+                    "cmd",
+                    {"argv": [am_bin, "--version"], "cwd": repo_path(am)},
+                    "二进制能跑",
+                ),
+                A(
+                    "doctor",
+                    "cmd",
+                    {"argv": [am_bin, "doctor"], "cwd": repo_path(am)},
+                    "本仓自检 rc=0（含外部服务探测，慢）",
+                    timeout=240,
+                ),
+            ],
+        ),
+        Cell(
+            "am-L2",
+            "L2",
+            am,
+            "凭据/OL_CONFIG/.env 三类出码",
+            [
+                A(
+                    "cred-doc",
+                    "file",
+                    {
+                        "path": repo_path(am) / "docs/user/platform-capability-matrix.md",
+                        "must_contain": "(?i)credential|凭据",
+                    },
+                    "凭据缺的边界有书面声明",
+                ),
+                A("three-misconfig", "todo", {"why": "三类错配各跑一次要造注入点；S2"}),
+            ],
+        ),
+        Cell(
+            "am-L3",
+            "L3",
+            am,
+            "169 场景有命令（12 平台格除外）",
+            [
+                A(
+                    "scenario-registry",
+                    "todo",
+                    {"why": "要找 AutoMedia 的 169 场景注册表并逐个映射 CLI；S3"},
+                ),
+                A(
+                    "platform-declared",
+                    "file",
+                    {
+                        "path": repo_path(am) / "docs/user/platform-capability-matrix.md",
+                        "must_contain": "(?i)recurrence|复发|out of scope|不属|永久",
+                    },
+                    "12 平台格「不属 demo 范围」必须书面上有复发判据",
+                ),
+            ],
+        ),
+        Cell(
+            "am-L4",
+            "L4",
+            am,
+            "G0/事实核查不误判",
+            [
+                A(
+                    "g0-rewrite",
+                    "file",
+                    {"path": repo_path(am) / "tests/test_gate_g0_rewrite.py"},
+                    "G0 重写门要有专门测试（#797）",
+                ),
+                A(
+                    "fact-check",
+                    "file",
+                    {"path": repo_path(am) / "tests/test_fact_check.py"},
+                    "事实核查要有专门测试（#803）",
+                ),
+            ],
+        ),
+        Cell(
+            "am-L5",
+            "L5",
+            am,
+            "失败不留半成品",
+            [
+                A(
+                    "partial-artifact-guard",
+                    "todo",
+                    {
+                        "why": "tests/ 里没有能指名的「失败不留半成品」用例（grep atomic|partial 只命中无关字样）；要新造，S4"
+                    },
+                )
+            ],
+        ),
+        Cell(
+            "am-L6",
+            "L6",
+            am,
+            "平台矩阵 Recurrence 可执行",
+            [
+                A(
+                    "matrix-recurrence",
+                    "grep",
+                    {
+                        "root": repo_path(am) / "docs",
+                        "glob": "*.md",
+                        "pattern": r"(?i)recurrence",
+                        "min": 1,
+                    },
+                    "声明要有复发判据才算声明，不是一句「不做」",
+                )
+            ],
+        ),
+        # ── Omni_Localizer ────────────────────────────────────
+        Cell(
+            "ol-L1",
+            "L1",
+            ol,
+            "装完能自检（5 项）+ 活体探针",
+            [
+                A(
+                    "doctor",
+                    "cmd",
+                    {"argv": [ol_bin, "doctor"], "cwd": repo_path(ol)},
+                    "ol doctor 是官方自检入口（5 项）",
+                ),
+                A(
+                    "ping",
+                    "cmd",
+                    {
+                        "argv": [ol_bin, "ping"],
+                        "cwd": repo_path(ol),
+                        "must_contain": '"status": "ok"',
+                    },
+                    "ping 返回结构化健康态 = 模块真活着",
+                ),
+            ],
+        ),
+        Cell(
+            "ol-L2",
+            "L2",
+            ol,
+            "401/429/超时三分支有修法",
+            [
+                A(
+                    "cred-failures-doc",
+                    "file",
+                    {
+                        "path": repo_path(ol) / "docs/dev/credential-failures.md",
+                        "must_contain": r"401",
+                    },
+                    "401 分支有书面处置",
+                ),
+                A(
+                    "429-timeout",
+                    "grep",
+                    {
+                        "root": repo_path(ol) / "docs",
+                        "glob": "*.md",
+                        "pattern": r"429|rate.?limit|timeout|超时",
+                        "min": 3,
+                    },
+                    "429/超时也要有处置行",
+                ),
+            ],
+        ),
+        Cell(
+            "ol-L3",
+            "L3",
+            ol,
+            "translate-md / translate-xliff 16 格式有命令",
+            [
+                A(
+                    "translate-md",
+                    "cmd",
+                    {"argv": [ol_bin, "translate-md", "--help"], "cwd": repo_path(ol)},
+                    "md 路径入口存在",
+                ),
+                A(
+                    "translate-xliff",
+                    "cmd",
+                    {"argv": [ol_bin, "translate-xliff", "--help"], "cwd": repo_path(ol)},
+                    "xliff 路径入口存在",
+                ),
+            ],
+        ),
+        Cell(
+            "ol-L4",
+            "L4",
+            ol,
+            "术语/时间码/markup 不被破坏",
+            [
+                A(
+                    "shield-tests",
+                    "grep",
+                    {
+                        "root": repo_path(ol) / "tests",
+                        "pattern": r"<!--|timecode|srt|term.?glossary",
+                        "min": 3,
+                    },
+                    "#274（时间码）/ #284（HTML 注释）这类标记保护要有测试",
+                )
+            ],
+        ),
+        Cell(
+            "ol-L5",
+            "L5",
+            ol,
+            "fail-closed 不删源 + 并发缓存不产 0 字节",
+            [
+                A(
+                    "cache-race-regression",
+                    "grep",
+                    {
+                        "root": repo_path(ol) / "tests",
+                        "pattern": r"283|cache_race|empty_translation",
+                        "min": 1,
+                    },
+                    "OL#283（并发缓存 0 字节）修了必须有回归测试，否则还会复发",
+                )
+            ],
+        ),
+        Cell(
+            "ol-L6",
+            "L6",
+            ol,
+            "版本 pin + mcp 2.x 迁移",
+            [
+                A(
+                    "mcp-migration",
+                    "grep",
+                    {
+                        "root": repo_path(ol) / "docs",
+                        "glob": "*.md",
+                        "pattern": r"mcp.{0,10}2\.|mcp 2",
+                        "min": 1,
+                    },
+                    "mcp 2.x 迁移要有文案（否则升级必踩）",
+                )
+            ],
+        ),
+        # ── Omni_Pre_Processor ────────────────────────────────
+        Cell(
+            "opp-L1",
+            "L1",
+            opp,
+            "装完能自检（本格当前应为红）",
+            [
+                A(
+                    "doctor",
+                    "cmd",
+                    {"argv": [opp_bin, "doctor"], "cwd": repo_path(opp)},
+                    "S1 的活：opp 现在没有 doctor（实测 rc=1），要给只读自检",
+                ),
+                A(
+                    "version",
+                    "cmd",
+                    {"argv": [opp_bin, "--version"], "cwd": repo_path(opp)},
+                    "连 --version 都没有（实测 rc=2），CLI 面不统一",
+                ),
+            ],
+        ),
+        Cell(
+            "opp-L2",
+            "L2",
+            opp,
+            "凭据/目录错配出码",
+            [A("three-misconfig", "todo", {"why": "要造注入点；S2"})],
+        ),
+        Cell(
+            "opp-L3",
+            "L3",
+            opp,
+            "extract 全格式有命令",
+            [
+                A(
+                    "help",
+                    "cmd",
+                    {"argv": [opp_bin, "--help"], "cwd": repo_path(opp)},
+                    "CLI 面可读",
+                ),
+                A(
+                    "extract",
+                    "cmd",
+                    {"argv": [opp_bin, "extract", "--help"], "cwd": repo_path(opp)},
+                    "抽取入口存在",
+                ),
+            ],
+        ),
+        Cell(
+            "opp-L4",
+            "L4",
+            opp,
+            "抽取质量按可测指标",
+            [
+                A(
+                    "metrics-tests",
+                    "file",
+                    {"path": repo_path(opp) / "tests/mcp/test_opp_metrics.py"},
+                    "指标要有专门测试文件，不然「质量」是形容词",
+                )
+            ],
+        ),
+        Cell(
+            "opp-L5",
+            "L5",
+            opp,
+            "静默失败给确定性错误",
+            [
+                A(
+                    "error-envelope",
+                    "file",
+                    {"path": repo_path(opp) / "tests/test_t07_error_envelope.py"},
+                    "#190 类静默失败要靠错误信封测试兜住",
+                ),
+                A(
+                    "error-handler",
+                    "file",
+                    {"path": repo_path(opp) / "tests/test_error_handler.py"},
+                    "错误处理器有单测",
+                ),
+            ],
+        ),
+        Cell(
+            "opp-L6",
+            "L6",
+            opp,
+            "wheel 自带 config + pin 升级 0 新红",
+            [
+                A(
+                    "wheel-config",
+                    "grep",
+                    {
+                        "root": repo_path(opp),
+                        "glob": "*.toml",
+                        "pattern": r"package-data|package_data",
+                        "min": 1,
+                    },
+                    "#200：wheel 不带 config ⇒ 装完跑不起来",
+                )
+            ],
+        ),
+        # ── Omni_Re_Formatter ─────────────────────────────────
+        Cell(
+            "orf-L1",
+            "L1",
+            orf,
+            "装完能自检（本格当前应为红）",
+            [
+                A(
+                    "doctor",
+                    "cmd",
+                    {"argv": [orf_bin, "doctor"], "cwd": repo_path(orf)},
+                    "S1 的活：orf doctor 实测 No such command",
+                ),
+                A(
+                    "version",
+                    "cmd",
+                    {"argv": [orf_bin, "--version"], "cwd": repo_path(orf)},
+                    "orf --version 有（对照组：说明只是缺 doctor）",
+                ),
+            ],
+        ),
+        Cell(
+            "orf-L2",
+            "L2",
+            orf,
+            "错误码分支有修法",
+            [A("error-branches", "todo", {"why": "要枚举错误码并逐条给修法；S2"})],
+        ),
+        Cell(
+            "orf-L3",
+            "L3",
+            orf,
+            "apply-md / apply-xliff 16 格式有命令",
+            [
+                A(
+                    "apply-md",
+                    "cmd",
+                    {"argv": [orf_bin, "apply-md", "--help"], "cwd": repo_path(orf)},
+                    "md 回填入口存在",
+                ),
+                A(
+                    "apply-xliff",
+                    "cmd",
+                    {"argv": [orf_bin, "apply-xliff", "--help"], "cwd": repo_path(orf)},
+                    "xliff 回填入口存在",
+                ),
+            ],
+        ),
+        Cell(
+            "orf-L4",
+            "L4",
+            orf,
+            "表格/章节结构保住（看 document.xml）",
+            [
+                A(
+                    "docx-table-cells",
+                    "file",
+                    {"path": repo_path(orf) / "tests/test_xliff2docx_table_cells.py"},
+                    "表格必须验单元格结构（纯文本提取看不出丢表）",
+                ),
+                A(
+                    "pptx-table-cells",
+                    "file",
+                    {"path": repo_path(orf) / "tests/test_xliff2pptx_table_cells.py"},
+                    "pptx 表格同样要验",
+                ),
+            ],
+        ),
+        Cell(
+            "orf-L5",
+            "L5",
+            orf,
+            "失败不留半成品",
+            [
+                A(
+                    "false-success",
+                    "file",
+                    {"path": repo_path(orf) / "tests/test_apply_md_false_success.py"},
+                    "失败必须报错而不是「写了个半成品还说成功」",
+                )
+            ],
+        ),
+        Cell(
+            "orf-L6",
+            "L6",
+            orf,
+            "版本 + fidelity",
+            [
+                A(
+                    "fidelity",
+                    "grep",
+                    {"root": repo_path(orf) / "src", "pattern": r"fidelity", "min": 1},
+                    "fidelity 是演进面的可复算指标，得真在代码里",
+                )
+            ],
+        ),
+    ]
+
+
+# ─────────────────────────── 主流程 ───────────────────────────
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--face")
+    ap.add_argument("--only")
+    ap.add_argument("--md")
+    ap.add_argument("--out-dir", default="")
+    args = ap.parse_args(argv)
+
+    outdir = (
+        Path(args.out_dir)
+        if args.out_dir
+        else (DEV / "portfolio/agent化整改/demo-readiness" / time.strftime("%Y%m%d-%H%M%S"))
+    )
+    outdir.mkdir(parents=True, exist_ok=True)
+
+    sel = cells()
+    if args.face:
+        sel = [c for c in sel if c.face.upper() == args.face.upper()]
+    if args.only:
+        want = {x.strip() for x in args.only.split(",") if x.strip()}
+        sel = [c for c in sel if c.id in want]
+    if not sel:
+        print("没有选中任何格", file=sys.stderr)
+        return 2
+
+    results = []
+    for c in sel:
+        cdir = outdir / c.id
+        cdir.mkdir(exist_ok=True)
+        rows, statuses = [], []
+        for a in c.asserts:
+            st, detail, ev = eval_assert(a, cdir)
+            statuses.append(st)
+            if ev:
+                (cdir / f"{a.label}.txt").write_text(ev, encoding="utf-8")
+            rows.append(
+                {
+                    "assert": a.label,
+                    "kind": a.kind,
+                    "status": st,
+                    "detail": detail,
+                    "human": a.human,
+                    "evidence": str(cdir / f"{a.label}.txt") if ev else "",
+                }
+            )
+        if "red" in statuses:
+            cell_status = "red"
+        elif "blocked" in statuses:
+            cell_status = "blocked"
+        elif "todo" in statuses:
+            cell_status = "todo"  # 有断言还缺 ⇒ 判据不完整，不许算绿
+        else:
+            cell_status = "green"
+        results.append(
+            {
+                "id": c.id,
+                "face": c.face,
+                "repo": c.repo,
+                "title": c.title,
+                "status": cell_status,
+                "declared": c.declared,
+                "note": c.note,
+                "asserts": rows,
+                "evidence_dir": str(cdir),
+            }
+        )
+
+    counts = {
+        k: sum(1 for r in results if r["status"] == k) for k in ("green", "red", "blocked", "todo")
+    }
+    payload = {
+        "schema": "demo-readiness/v1",
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "out_dir": str(outdir),
+        "cells": results,
+        "counts": counts,
+        "exit_ok": counts["red"] == 0 and counts["todo"] == 0,
+    }
+    (outdir / "summary.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+    # markdown
+    lines = [
+        "# demo 可交付 30 格现状",
+        "",
+        f"- 生成：{payload['generated_at']}",
+        f"- 读数：**绿 {counts['green']} / 红 {counts['red']} / ⛔ {counts['blocked']} / 未造断言 {counts['todo']}**",
+        f"- 证据：`{outdir}`",
+        "",
+        "| 格 | 面 | 仓 | 这一格要证明什么 | 状态 | 读数 |",
+        "|:--|:--|:--|:--|:--|:--|",
+    ]
+    icon = {"green": "✅", "red": "❌", "blocked": "⛔", "todo": "⏳"}
+    for r in results:
+        detail = "；".join(f"{a['assert']}={a['status']}" for a in r["asserts"])
+        lines.append(
+            f"| `{r['id']}` | {r['face']} | {r['repo']} | {r['title']} | {icon[r['status']]} {r['status']} | {detail} |"
+        )
+    md = "\n".join(lines) + "\n"
+    (outdir / "summary.md").write_text(md, encoding="utf-8")
+
+    if args.md:
+        Path(args.md).write_text(md, encoding="utf-8")
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(md)
+        for r in results:
+            if r["status"] in ("red", "blocked"):
+                for a in r["asserts"]:
+                    if a["status"] in ("red", "blocked"):
+                        print(f"  [{r['id']}] {a['assert']}: {a['detail']}")
+    return 0 if payload["exit_ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
