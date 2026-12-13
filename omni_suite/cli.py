@@ -630,9 +630,10 @@ def _run_status(args: list[str]) -> dict[str, Any]:
         "aspose.email": _module_available("aspose.email"),
         "fake_llm": bool(os.environ.get("OMNI_TEST_FAKE_LLM")),
     }
-    _print_status(_VERSION_FILE.read_text(encoding="utf-8").strip(), modules, dependencies)
+    suite = _suite_version() or "unknown"
+    _print_status(suite, modules, dependencies)
     return {
-        "suite": _read_repo_version(_VERSION_FILE),
+        "suite": suite,
         "modules": modules,
         "dependencies": dependencies,
     }
