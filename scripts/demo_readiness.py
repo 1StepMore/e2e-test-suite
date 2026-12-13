@@ -28,6 +28,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -62,6 +63,36 @@ class Cell:
 
 def repo_path(name: str) -> Path:
     return PROJ / name
+
+
+def _ol_probe_config() -> Path:
+    """一份「引用必然未设置的变量」的 OL config 副本。
+
+    为什么不用「真·零凭据」：`ol` 会从**包根**加载 `.env`（不是 cwd），
+    仓根那份 `.env` 里有真 key，`env -i` 也拦不住 ⇒ 在仓内永远复现不出「没 key」。
+    但这条断言要测的能力是「doctor 能不能识别未解析变量」，所以换成确定性输入：
+    把副本里的 `api_key: ${...}` 全替换成 `${OL_PROBE_UNSET_XYZ}`，未解析必然发生。
+    """
+    src = repo_path("Omni_Localizer") / "config" / "default.yaml"
+    dst = Path(tempfile.gettempdir()) / "omni-neutral-cwd" / "ol-probe-config.yaml"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if src.is_file():
+        text = src.read_text(encoding="utf-8")
+        text = re.sub(r"(\bapi_key:\s*)\$\{[^}]+\}", r"\1${OL_PROBE_UNSET_XYZ}", text)
+        dst.write_text(text, encoding="utf-8")
+    return dst
+
+
+def _neutral_cwd() -> Path:
+    """一个既不属于任何仓、也没有 .env/config 的目录。
+
+    为什么需要：多个产品的配置查找都是「从 cwd 往上找」，仓根往往躺着开发机的
+    `.env` / `config/local.yaml`。在仓内跑「缺配置时应报错」的断言，等于在**开发机现场**
+    验**用户现场**——会得到假绿或假红。断言要测「用户拿到它时看到什么」，就在这里跑。
+    """
+    d = Path(tempfile.gettempdir()) / "omni-neutral-cwd"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
 
 
 def repo_state(repo: str) -> dict:
@@ -99,8 +130,24 @@ def run_cmd(
     timeout: int,
     env_extra: dict | None = None,
     env_unset: list[str] | None = None,
+    env_isolate: bool = False,
 ):
-    env = dict(os.environ)
+    if env_isolate:
+        # 「零凭据」断言必须跑在干净环境里：否则量到的是**我这台机器**的 key，
+        # 不是用户装完看到的现场（实测：开发 shell 里 4 个变量 unset 了，
+        # 仍有别的 *_API_KEY 把 config 里的 ${VAR} 填满 ⇒ doctor 说 ok）。
+        home = Path(tempfile.gettempdir()) / "omni-isolated-home"
+        home.mkdir(parents=True, exist_ok=True)
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "HOME": str(home),
+            "PYTHONIOENCODING": "utf-8",
+            "NO_COLOR": "1",
+            "TERM": "dumb",
+            "LANG": os.environ.get("LANG", "C.UTF-8"),
+        }
+    else:
+        env = dict(os.environ)
     for k in env_unset or []:
         env.pop(k, None)
     env.setdefault("PYTHONIOENCODING", "utf-8")
@@ -147,7 +194,14 @@ def eval_assert(a: A, outdir: Path):
         exe = Path(argv[0])
         if "/" in str(exe) and not exe.exists():
             return "blocked", f"可执行不存在：{exe}", ""
-        r = run_cmd(argv, cwd, a.timeout, a.spec.get("env"), a.spec.get("env_unset"))
+        r = run_cmd(
+            argv,
+            cwd,
+            a.timeout,
+            a.spec.get("env"),
+            a.spec.get("env_unset"),
+            a.spec.get("env_isolate", False),
+        )
         ev = f"$ {' '.join(argv)}\n(rc={r['rc']}, {r['secs']}s)\n{r['out']}"
         expect = a.spec.get("expect_rc", 0)
         if r["rc"] == 124:
@@ -592,9 +646,15 @@ def cells() -> list[Cell]:
                     "doctor-detects-missing-key",
                     "cmd",
                     {
-                        "argv": [ol_bin, "doctor"],
-                        "cwd": repo_path(ol),
+                        # 不能在仓里验「零凭据」：OL 会从包根加载 .env，
+                        # 仓根那份 .env 有真 key，会把现场抹掉（实测：env -i 也没用）。
+                        # 改成确定性变体：拿一份 config 副本，把 api_key 全换成
+                        # 一个**保证不存在**的变量 ⇒ 未解析必然发生，与环境无关。
+                        "argv": [ol_bin, "doctor", "--config", str(_ol_probe_config())],
+                        "cwd": _neutral_cwd(),
                         "expect_rc": 1,
+                        "must_contain": r"OL_PROBE_UNSET_[A-Z]+",
+                        "env_isolate": True,
                         "env_unset": [
                             "ZHIPU_API_KEY",
                             "OPENAI_API_KEY",
@@ -725,7 +785,12 @@ def cells() -> list[Cell]:
                     {
                         "argv": [opp_bin, "doctor"],
                         "cwd": repo_path(orf),
-                        "must_not_contain": r"Omni_Re_Formatter[/\\]config",
+                        # 判据收在「它有没有识破」：rc=1 + 明说这不是 OPP 的 config。
+                        # 不再用「输出里不许出现兄弟仓路径」—— 识破时**必须**点名那个路径，
+                        # 否则读者不知道它拒的是谁（OPP#205 修好后输出变成
+                        # "found …/Omni_Re_Formatter/config/default.yaml but it is not an OPP config"）。
+                        "expect_rc": 1,
+                        "must_contain": r"not an OPP config",
                     },
                     "从兄弟仓目录跑自检，不许把兄弟仓的 config 报成本仓的（OPP#203）",
                 ),
