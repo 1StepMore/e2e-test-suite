@@ -513,10 +513,22 @@ def cells() -> list[Cell]:
                 ),
                 A(
                     "implemented-has-cmd",
-                    "todo",
+                    "cmd",
                     {
-                        "why": "spec 里 implemented/command 字段数为 0 —— 声明面还没写成「一条命令 + --json」的机器可读映射，这是 S3 的活"
+                        # 声明面（99 项）→ 命令映射在 AutoInfo 的
+                        # docs/dev/specs/end-user-commands.yaml；这条断言真跑每一条
+                        # 路由：CLI 走 `autoinfo --json`（一次性项目），MCP 走活体
+                        # tools/list + 真实 tools/call。exit_ok=true 才算这一格绿。
+                        "argv": [
+                            sys.executable,
+                            str(Path(__file__).resolve().parent / "check_ai_enduser_commands.py"),
+                            "--json",
+                        ],
+                        "cwd": PROJ,
+                        "must_contain": r'"exit_ok":\s*true',
                     },
+                    "99 项声明面逐条跑通非交互路由（CLI --json / MCP 工具），red=0",
+                    timeout=900,
                 ),
             ],
         ),
