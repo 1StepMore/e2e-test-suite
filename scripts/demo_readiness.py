@@ -540,10 +540,21 @@ def cells() -> list[Cell]:
             [
                 A(
                     "real-run",
-                    "todo",
+                    "cmd",
                     {
-                        "why": "要真跑 report/tutorial 两条并打开产物；当前 v9 卷 ai-report-md-medical(#1082)、ai-tutorial-md-aicom(#1076) 两红，先修再验"
+                        # 真跑 report:markdown + tutorial:markdown（真 LLM），再打开产物
+                        # 判：reached=L3、provenance 无 fallback 标记、产物不是空壳、
+                        # 该有的小节标题在场。无 LLM 通道时脚本 exit 127 ⇒ 本格记 ⛔。
+                        "argv": [
+                            sys.executable,
+                            str(Path(__file__).resolve().parent / "check_ai_artifacts.py"),
+                            "--json",
+                        ],
+                        "cwd": PROJ,
+                        "must_contain": r'"ok":\s*true',
                     },
+                    "真跑 report/tutorial 两条：L3 + 无 fallback + 产物可读（#1076/#1082 修复后）",
+                    timeout=1800,
                 )
             ],
         ),
