@@ -1078,6 +1078,24 @@ def cells() -> list[Cell]:
                     {"argv": [opp_bin, "extract", "--help"], "cwd": repo_path(opp)},
                     "抽取入口存在",
                 ),
+                # 真跑：现场造一份 docx（标题 + 行内代码 + 链接 + 2×2 表格），真抽成 md，
+                # 再对**产物**逐项对照。抽取类产品的失败模式是**静默降级**（docling 不可用
+                # 退到 readability），退出码照样 0 —— `--help` 对此一无所知。
+                A(
+                    "extract-docx-real-run",
+                    "cmd",
+                    {
+                        "argv": [
+                            sys.executable,
+                            str(Path(__file__).resolve().parent / "check_opp_extract.py"),
+                            "--json",
+                        ],
+                        "cwd": PROJ,
+                        "must_contain": r'"ok":\s*true',
+                    },
+                    "真跑 docx→md，标题/表格/行内代码/可追溯逐项对照",
+                    timeout=700,
+                ),
             ],
         ),
         Cell(
