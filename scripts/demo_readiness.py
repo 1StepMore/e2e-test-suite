@@ -1235,6 +1235,24 @@ def cells() -> list[Cell]:
                     {"argv": [orf_bin, "apply-xliff", "--help"], "cwd": repo_path(orf)},
                     "xliff 回填入口存在",
                 ),
+                # 真跑：现写一份 md（标题 + 行内代码 + 链接 + 2×2 表格）真回填成 docx，
+                # 再把 docx **重新打开**逐项对照。回填类产品的失败模式是「产出一个
+                # 打不开/内容走样的文件却报成功」—— 判据必须落在产物上。
+                A(
+                    "apply-md-real-run",
+                    "cmd",
+                    {
+                        "argv": [
+                            sys.executable,
+                            str(Path(__file__).resolve().parent / "check_orf_apply.py"),
+                            "--json",
+                        ],
+                        "cwd": PROJ,
+                        "must_contain": r'"ok":\s*true',
+                    },
+                    "真跑 md→docx，重开产物判标题/表格/行内/可回读",
+                    timeout=700,
+                ),
             ],
         ),
         Cell(
