@@ -697,8 +697,21 @@ def cells() -> list[Cell]:
             [
                 A(
                     "scenario-registry",
-                    "todo",
-                    {"why": "要找 AutoMedia 的 169 场景注册表并逐个映射 CLI；S3"},
+                    "cmd",
+                    {
+                        # 170 场景 / 363 步：产品 loader 全量加载 → 每步非交互面
+                        # 解析（automedia 子命令链 / MCP 工具名 / script）→
+                        # 实跑 cli 分类。ok=true 才算这一格绿。
+                        "argv": [
+                            sys.executable,
+                            str(Path(__file__).resolve().parent / "check_am_scenarios.py"),
+                            "--json",
+                        ],
+                        "cwd": PROJ,
+                        "must_contain": r'"ok":\s*true',
+                    },
+                    "170 场景 363 步全部有非交互路由，cli 分类实跑 failed=0",
+                    timeout=600,
                 ),
                 A(
                     "platform-declared",
