@@ -28,6 +28,7 @@ import re
 import subprocess
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -90,12 +91,22 @@ def llm_configured(repo: Path) -> tuple[bool, str]:
         key, base = str(llm.get("api_key") or "").strip(), str(llm.get("base_url") or "").strip()
         if key and (base or llm.get("provider")):
             if base:
+                # A slow first response is normal for a local proxy bridge (its
+                # /models call fans out upstream), so give it room and treat only
+                # a hard connection failure as "unusable" — a timeout must not
+                # downgrade the whole cell to ⛔ and hide a real product red.
                 try:
-                    with urllib.request.urlopen(base.rstrip("/") + "/models", timeout=3) as r:
+                    with urllib.request.urlopen(base.rstrip("/") + "/models", timeout=10) as r:
                         if r.status >= 500:
                             return False, f"LLM bridge {base} answered {r.status}"
-                except Exception as e:  # noqa: BLE001
+                except (urllib.error.URLError, ConnectionError) as e:
+                    if isinstance(e, urllib.error.URLError) and not isinstance(
+                        getattr(e, "reason", None), ConnectionRefusedError
+                    ):
+                        return True, f"config.yaml llm.base_url={base} (probe inconclusive: {type(e).__name__})"
                     return False, f"LLM bridge {base} unreachable: {type(e).__name__}"
+                except Exception as e:  # noqa: BLE001
+                    return True, f"config.yaml llm.base_url={base} (probe inconclusive: {type(e).__name__})"
             return True, f"config.yaml llm.provider={llm.get('provider')} base_url={base or '-'}"
     env_file = Path.home() / ".autoinfo" / ".env"
     text = env_file.read_text(errors="replace") if env_file.is_file() else ""
