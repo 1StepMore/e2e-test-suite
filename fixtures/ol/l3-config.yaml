@@ -1,0 +1,88 @@
+project_id: ol-phase0-test
+source_lang: en
+target_lang: zh
+glossary_path: null
+max_xliff_concurrent: 2
+enable_lqa: true
+lqa_threshold: 7.0
+lqa_max_retries: 2
+llm_pool:
+  translation:
+  - provider: openai
+    model: deepseek-v4.1-flash
+    api_key: zen-proxy-local
+    base_url: http://127.0.0.1:8787/v1
+    timeout: 120.0
+    priority: 2
+    requests_per_minute: 30
+    max_tokens: 8192
+    role: translation
+  - provider: openai
+    model: glm-4.7-flash
+    api_key: ${ZHIPU_API_KEY}
+    base_url: https://open.bigmodel.cn/api/paas/v4
+    timeout: 120.0
+    priority: 9
+    requests_per_minute: 5
+    role: translation
+  judging:
+  - provider: openai
+    model: deepseek-v4.1-flash
+    api_key: zen-proxy-local
+    base_url: http://127.0.0.1:8787/v1
+    timeout: 120.0
+    priority: 2
+    requests_per_minute: 30
+    max_tokens: 8192
+    role: judging
+  - provider: openai
+    model: glm-4.7-flash
+    api_key: ${ZHIPU_API_KEY}
+    base_url: https://open.bigmodel.cn/api/paas/v4
+    timeout: 120.0
+    priority: 9
+    requests_per_minute: 5
+    role: judging
+  restoration:
+  - provider: openai
+    model: deepseek-v4.1-flash
+    api_key: zen-proxy-local
+    base_url: http://127.0.0.1:8787/v1
+    timeout: 120.0
+    priority: 2
+    requests_per_minute: 30
+    max_tokens: 8192
+    role: restoration
+  - provider: openai
+    model: glm-4.7-flash
+    api_key: ${ZHIPU_API_KEY}
+    base_url: https://open.bigmodel.cn/api/paas/v4
+    timeout: 120.0
+    priority: 9
+    requests_per_minute: 5
+    role: restoration
+  profiling:
+  - provider: openai
+    model: deepseek-v4.1-flash
+    api_key: zen-proxy-local
+    base_url: http://127.0.0.1:8787/v1
+    timeout: 120.0
+    priority: 2
+    requests_per_minute: 30
+    max_tokens: 8192
+    role: profiling
+  - provider: openai
+    model: glm-4.7-flash
+    api_key: ${ZHIPU_API_KEY}
+    base_url: https://open.bigmodel.cn/api/paas/v4
+    timeout: 120.0
+    priority: 9
+    requests_per_minute: 5
+    role: profiling
+  length_ratio:
+    enabled: true
+    min: 0.5
+    max: 2.0
+  locale:
+    enabled: true
+    target_locale: en-US
