@@ -158,6 +158,13 @@ def main() -> int:
         r = run(cmd, repo, env, args.timeout)
         (out_dir / "matrix-run.log").write_text((r["out"] or "") + (r["err"] or ""))
         result["matrix_run"] = {"rc": r["rc"], "secs": r["secs"], "argv": cmd[1:]}
+        # Keep the last part of the run's stderr INSIDE the JSON: demo_readiness
+        # copies only this JSON out of the cell's temp dir, so without it every
+        # red cell loses the model's own explanation and can only be re-diagnosed
+        # by re-running the paid LLM path.
+        tail = (r["err"] or r["out"] or "")[-4000:]
+        if tail:
+            result["stderr_tail"] = tail
         if r["rc"] not in (0, 1):
             result["red"].append(f"capability_matrix rc={r['rc']}")
             (out_dir / "summary.json").write_text(json.dumps(result, ensure_ascii=False, indent=1))
