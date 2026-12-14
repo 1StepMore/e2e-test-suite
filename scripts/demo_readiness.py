@@ -882,6 +882,25 @@ def cells() -> list[Cell]:
                     {"argv": [ol_bin, "translate-xliff", "--help"], "cwd": repo_path(ol)},
                     "xliff 路径入口存在",
                 ),
+                # 真跑：把夹具 md 真翻一遍，再把译文与原文逐项对照（结构/行内标记/
+                # 机器 token/是否真翻了）。只查 `--help` 只能证明入口没被删，
+                # 证明不了这条路径可用 —— 2026-12-14 就是在这个缺口里发现时间码
+                # 被翻成全角（Omni_Localizer#286）。
+                A(
+                    "translate-md-real-run",
+                    "cmd",
+                    {
+                        "argv": [
+                            sys.executable,
+                            str(Path(__file__).resolve().parent / "check_ol_translate.py"),
+                            "--json",
+                        ],
+                        "cwd": PROJ,
+                        "must_contain": r'"ok":\s*true',
+                    },
+                    "真跑 en→zh，产物结构/标记/时间码逐项对照",
+                    timeout=900,
+                ),
             ],
         ),
         Cell(
