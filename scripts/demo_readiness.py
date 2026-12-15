@@ -761,12 +761,26 @@ def cells() -> list[Cell]:
             am,
             "失败不留半成品",
             [
+                # 真跑：`automedia demo --mode bogus_mode` 让流水线失败，然后打开
+                # 它的 home 目录看有没有留下「完成」痕迹（exit code / Demo complete
+                # 文案 / DEMO.md 标记），再用有效 mode 做对照组。旧断言是 todo ——
+                # AutoMedia tests/ 里没有可指名的「失败不留半成品」用例；2026-12-15
+                # 真跑暴露：失败 run 仍 exit 0 + 打 Demo complete + 在 projects 根
+                # 写 DEMO.md（AutoMedia#813，已修）。
                 A(
                     "partial-artifact-guard",
-                    "todo",
+                    "cmd",
                     {
-                        "why": "tests/ 里没有能指名的「失败不留半成品」用例（grep atomic|partial 只命中无关字样）；要新造，S4"
+                        "argv": [
+                            sys.executable,
+                            str(Path(__file__).resolve().parent / "check_am_partial_artifact.py"),
+                            "--json",
+                        ],
+                        "cwd": PROJ,
+                        "must_contain": r'"ok":\s*true',
                     },
+                    "失败 run 必须 fail-closed（非零退出、无完成标记），成功 run 对照组必须仍绿",
+                    timeout=900,
                 )
             ],
         ),
