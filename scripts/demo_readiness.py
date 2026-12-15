@@ -1152,16 +1152,26 @@ def cells() -> list[Cell]:
             opp,
             "wheel 自带 config + pin 升级 0 新红",
             [
+                # 真跑：建 wheel → 打开 zip 看有没有 opp/config/default.yaml →
+                # 解包到临时目录、cwd 指向仓外、无 OPP_CONFIG_PATH 时 OPPConfig()
+                # 能定位到包内副本；再加对照组（显式 OPP_CONFIG_PATH 仍优先）。
+                # 原来这里是 grep `package-data|package_data` in *.toml —— 那是
+                # setuptools 的词，OPP 是 hatchling（force-include），关键字永远
+                # 对不上；而且关键字命中也不证明 wheel 里真有那份 yaml（OPP#200）。
                 A(
                     "wheel-config",
-                    "grep",
+                    "cmd",
                     {
-                        "root": repo_path(opp),
-                        "glob": "*.toml",
-                        "pattern": r"package-data|package_data",
-                        "min": 1,
+                        "argv": [
+                            sys.executable,
+                            str(Path(__file__).resolve().parent / "check_opp_wheel_config.py"),
+                            "--json",
+                        ],
+                        "cwd": PROJ,
+                        "must_contain": r'"ok":\s*true',
                     },
-                    "#200：wheel 不带 config ⇒ 装完跑不起来",
+                    "建 wheel 实查 opp/config/default.yaml 在 zip 里，且仓外 cwd 能解析到它（#200）",
+                    timeout=900,
                 )
             ],
         ),
