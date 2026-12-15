@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""demo_readiness.py — 五仓 × 六面 = 30 格的「demo 可交付」尺子。
+"""demo_readiness.py — 五仓 × 六面 = 30 格 + 第七面跨仓链 4 格 = 34 格的「demo 可交付」尺子。
 
 这一格的唯一职责：**测量**，不改任何产品代码。
 每格 = 一条命令（或一条静态断言）+ 一个 assert + 证据路径 + 一句人话。
@@ -370,7 +370,7 @@ def eval_assert(a: A, outdir: Path):
     return "blocked", f"未知断言类型 {a.kind}", ""
 
 
-# ─────────────────────────── 30 格 ───────────────────────────
+# ─────────────────────── 34 格（六面 + 跨仓链）───────────────────────
 def cells() -> list[Cell]:
     ai, am, ol, opp, orf = (
         "AutoInfo",
@@ -1346,6 +1346,99 @@ def cells() -> list[Cell]:
                 )
             ],
         ),
+        # ── 第七面 X · 跨仓链（owner 12-13 裁定纳入；chain 断言用 fake-LLM）──
+        Cell(
+            "ch-1",
+            "X",
+            "跨仓链",
+            "OPP extract → OL translate-md：两级产物存在，译文非空",
+            [
+                A(
+                    "opp-to-ol",
+                    "cmd",
+                    {
+                        "argv": [
+                            sys.executable,
+                            str(Path(__file__).resolve().parent / "check_chain.py"),
+                            "--cell", "ch-1", "--json",
+                        ],
+                        "cwd": PROJ,
+                        "must_contain": r'"ok":\s*true',
+                    },
+                    "一条链 rc=0；OPP 抽出的 md 与 OL 译后 md 都在，译文非空且与源不同",
+                    timeout=400,
+                )
+            ],
+        ),
+        Cell(
+            "ch-2",
+            "X",
+            "跨仓链",
+            "OL 译后 md → ORF apply-md：终产物 docx 结构保住（看 document.xml）",
+            [
+                A(
+                    "ol-to-orf",
+                    "cmd",
+                    {
+                        "argv": [
+                            sys.executable,
+                            str(Path(__file__).resolve().parent / "check_chain.py"),
+                            "--cell", "ch-2", "--json",
+                        ],
+                        "cwd": PROJ,
+                        "must_contain": r'"ok":\s*true',
+                    },
+                    "重开 docx：可打开、document.xml 有 <w:tbl>（不看纯文本提取）",
+                    timeout=400,
+                )
+            ],
+        ),
+        Cell(
+            "ch-3",
+            "X",
+            "跨仓链",
+            "OPP → OL → ORF 全链：三级中间产物都在且非空；上游失败不许报成功",
+            [
+                A(
+                    "full-chain",
+                    "cmd",
+                    {
+                        "argv": [
+                            sys.executable,
+                            str(Path(__file__).resolve().parent / "check_chain.py"),
+                            "--cell", "ch-3", "--json",
+                        ],
+                        "cwd": PROJ,
+                        "must_contain": r'"ok":\s*true',
+                    },
+                    "三级产物非空 + 终产物结构 + 坏输入时第一级失败且链不继续",
+                    timeout=600,
+                )
+            ],
+        ),
+        Cell(
+            "ch-4",
+            "X",
+            "跨仓链",
+            "3 格式批走全链 + XLIFF 表格单元格不丢 + 单格失败不拉死后续",
+            [
+                A(
+                    "format-batch",
+                    "cmd",
+                    {
+                        "argv": [
+                            sys.executable,
+                            str(Path(__file__).resolve().parent / "check_chain.py"),
+                            "--cell", "ch-4", "--json",
+                        ],
+                        "cwd": PROJ,
+                        "must_contain": r'"ok":\s*true',
+                    },
+                    "docx/pptx/html 三条链都过、xliff 回填表格 4 格都在、坏格不影响后续",
+                    timeout=900,
+                )
+            ],
+        ),
     ]
 
 
@@ -1437,7 +1530,7 @@ def main(argv=None) -> int:
 
     # markdown
     lines = [
-        "# demo 可交付 30 格现状",
+        "# demo 可交付 34 格现状",
         "",
         f"- 生成：{payload['generated_at']}",
         f"- 读数：**绿 {counts['green']} / 红 {counts['red']} / ⛔ {counts['blocked']} / 未造断言 {counts['todo']}**",
