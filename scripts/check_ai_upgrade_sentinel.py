@@ -121,7 +121,7 @@ def main() -> int:
     wt = out_dir / "wt-prev"
     _run(["git", "-C", str(repo), "worktree", "remove", "--force", str(wt)], out_dir, timeout=120)
     _run(["git", "-C", str(repo), "worktree", "prune"], out_dir, timeout=120)
-    add = _run(["git", "-C", str(repo), "worktree", "add", "--detach", str(wt), prev_tag], out_dir, timeout=180)
+    _run(["git", "-C", str(repo), "worktree", "add", "--detach", str(wt), prev_tag], out_dir, timeout=180)
     b_old = _run([uv, "build", "--wheel", "--out-dir", str(whl_old), str(wt)], out_dir, timeout=600)
     b_new = _run([uv, "build", "--wheel", "--out-dir", str(whl_new), str(repo)], out_dir, timeout=600)
     _run(["git", "-C", str(repo), "worktree", "remove", "--force", str(wt)], out_dir, timeout=120)
