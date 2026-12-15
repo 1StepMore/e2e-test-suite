@@ -599,7 +599,26 @@ def cells() -> list[Cell]:
                     },
                     "回退要有文案，不然 agent 出错只能猜",
                 ),
-                A("sentinel-diff", "todo", {"why": "要跑升级前后两轮哨兵；S5 造"}),
+                # 真跑：建「上一个 release tag」+ 当前 checkout 两个 wheel，建新 venv
+                # 装旧版 → 跑哨兵（doctor / domain list / status / --help，空 HOME）
+                # → `uv pip install -U` 升到当前版 → 同一套哨兵再跑 → 0 新红
+                # → 回退装回旧版 → 哨兵绿集合必须与升级前一致。
+                # 旧断言是 todo（"要跑升级前后两轮哨兵；S5 造"）。
+                A(
+                    "sentinel-diff",
+                    "cmd",
+                    {
+                        "argv": [
+                            sys.executable,
+                            str(Path(__file__).resolve().parent / "check_ai_upgrade_sentinel.py"),
+                            "--json",
+                        ],
+                        "cwd": PROJ,
+                        "must_contain": r'"ok":\s*true',
+                    },
+                    "上一 release tag → 当前 checkout：升级 0 新红、回退可实跑",
+                    timeout=1800,
+                )
             ],
         ),
         # ── AutoMedia ─────────────────────────────────────────
