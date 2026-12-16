@@ -585,6 +585,45 @@ def _fake_xliff_subprocess(cell_dir: Path, src: Path, artifact_bytes: bytes = b"
     return run
 
 
+def _blank_pdf(path: Path) -> Path:
+    """One page, no text: non-empty bytes, zero extractable characters."""
+    pymupdf = pytest.importorskip("pymupdf")
+    doc = pymupdf.open()
+    doc.new_page()
+    doc.save(str(path))
+    doc.close()
+    return path
+
+
+def _text_pdf(path: Path) -> Path:
+    pymupdf = pytest.importorskip("pymupdf")
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "Hello, world.")
+    doc.save(str(path))
+    doc.close()
+    return path
+
+
+def _blank_pptx(path: Path) -> Path:
+    """A slide with no shapes: valid deck, no text."""
+    pptx = pytest.importorskip("pptx")
+    prs = pptx.Presentation()
+    prs.slides.add_slide(prs.slide_layouts[6])  # 6 = blank layout
+    prs.save(str(path))
+    return path
+
+
+def _text_pptx(path: Path) -> Path:
+    pptx = pytest.importorskip("pptx")
+    prs = pptx.Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    box = slide.shapes.add_textbox(0, 0, 100, 100)
+    box.text_frame.text = "Hello, world."
+    prs.save(str(path))
+    return path
+
+
 class TestArtifactDefect:
     def test_zero_byte_file_is_defect(self, tmp_path):
         artifact = tmp_path / "result.csv"
@@ -612,6 +651,40 @@ class TestArtifactDefect:
         defect = fmv._artifact_defect(tmp_path / "absent.html", "html")
         assert defect is not None
         assert "no output" in defect
+
+    # -- pdf/pptx content-level probes (e2e#521) ---------------------------
+    # A blank container is non-empty bytes: the size-only check scored it
+    # PASS. Fixtures are generated locally (pymupdf / python-pptx).
+
+    def test_blank_pdf_is_defect(self, tmp_path):
+        artifact = _blank_pdf(tmp_path / "result.pdf")
+        defect = fmv._artifact_defect(artifact, "pdf")
+        assert defect == "pdf has 0 extractable characters"
+
+    def test_pdf_with_text_has_no_defect(self, tmp_path):
+        artifact = _text_pdf(tmp_path / "result.pdf")
+        assert fmv._artifact_defect(artifact, "pdf") is None
+
+    def test_zero_byte_pdf_is_defect(self, tmp_path):
+        artifact = tmp_path / "result.pdf"
+        artifact.write_bytes(b"")
+        assert fmv._artifact_defect(artifact, "pdf") == "produced empty output (0 bytes)"
+
+    def test_unparseable_pdf_is_defect(self, tmp_path):
+        artifact = tmp_path / "result.pdf"
+        artifact.write_bytes(b"not a pdf at all")
+        defect = fmv._artifact_defect(artifact, "pdf")
+        assert defect is not None
+        assert "unreadable pdf" in defect
+
+    def test_blank_pptx_is_defect(self, tmp_path):
+        artifact = _blank_pptx(tmp_path / "result.pptx")
+        defect = fmv._artifact_defect(artifact, "pptx")
+        assert defect == "pptx has 0 extractable characters"
+
+    def test_pptx_with_text_has_no_defect(self, tmp_path):
+        artifact = _text_pptx(tmp_path / "result.pptx")
+        assert fmv._artifact_defect(artifact, "pptx") is None
 
 
 class TestMarkdownTableDetector:
