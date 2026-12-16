@@ -554,11 +554,70 @@ def _check_skip(inp: str, outp: str, path: str) -> str | None:
 
 
 #: Formats whose artifacts are text, so a whitespace-only file is as empty as
-#: a 0-byte one. Binary formats (docx, pdf, xlsx, ...) are only checked for
-#: size 0 — a non-empty binary blob is a legitimate artifact.
+#: a 0-byte one. Other binary formats (docx, xlsx, ...) are only checked for
+#: size 0 — a non-empty binary blob is a legitimate artifact. pdf/pptx get a
+#: content-level probe below: a blank container is non-empty bytes but no
+#: content (e2e#521).
 TEXT_ARTIFACT_FORMATS: frozenset[str] = frozenset({
     "csv", "json", "srt", "xml", "html", "md", "txt", "ipynb", "eml",
 })
+
+
+def _pdf_artifact_defect(path: Path) -> str | None:
+    """Content-level non-emptiness for a PDF artifact (e2e#521).
+
+    A 764-byte blank PDF is non-empty at the byte level but carries zero
+    extractable characters, so the size-only check scored it PASS. pymupdf is
+    a declared dev dependency; when it is missing we fail loudly instead of
+    silently skipping the probe (a silent skip would restore the false green).
+    """
+    try:
+        import pymupdf
+    except ImportError:
+        return "cannot verify pdf content: pymupdf is not available"
+    try:
+        doc = pymupdf.open(str(path))
+    except Exception as exc:  # noqa: BLE001 - any parse failure is a defect
+        return f"produced unreadable pdf: {type(exc).__name__}: {exc}"
+    try:
+        text = "".join(page.get_text() for page in doc)
+    except Exception as exc:  # noqa: BLE001 - corrupt page/content stream
+        return f"produced unreadable pdf: {type(exc).__name__}: {exc}"
+    finally:
+        doc.close()
+    if text.strip() == "":
+        return "pdf has 0 extractable characters"
+    return None
+
+
+def _pptx_artifact_defect(path: Path) -> str | None:
+    """Content-level non-emptiness for a PPTX artifact (e2e#521).
+
+    Same class of false green as the blank PDF: a slide deck whose shapes carry
+    no text is a container, not content. Uses python-pptx (already a dev
+    dependency); when it is unavailable the size-only check stays as-is rather
+    than adding a new dependency.
+    """
+    try:
+        from pptx import Presentation
+    except ImportError:
+        return None
+    try:
+        prs = Presentation(str(path))
+        texts: list[str] = []
+        for slide in prs.slides:
+            for shape in slide.shapes:
+                if getattr(shape, "has_text_frame", False):
+                    texts.append(shape.text_frame.text)
+                if getattr(shape, "has_table", False):
+                    for row in shape.table.rows:
+                        for cell in row.cells:
+                            texts.append(cell.text)
+    except Exception as exc:  # noqa: BLE001 - any parse failure is a defect
+        return f"produced unreadable pptx: {type(exc).__name__}: {exc}"
+    if "".join(texts).strip() == "":
+        return "pptx has 0 extractable characters"
+    return None
 
 
 def _artifact_defect(path: Path, outp: str) -> str | None:
@@ -568,7 +627,9 @@ def _artifact_defect(path: Path, outp: str) -> str | None:
     asserted ``orf_out.exists()``, so ten ``MD→CSV`` cells whose intermediate
     Markdown carried no table were scored PASS on a 0-byte ``result.csv``.
     Size 0 is a defect for every format; for text formats whitespace-only
-    content is the same nothing under a different byte count.
+    content is the same nothing under a different byte count, and pdf/pptx get
+    a content-level probe because a blank container is non-empty bytes with no
+    content (e2e#521).
 
     Deliberately no size floors beyond that: a legitimate tiny output (an
     empty HTML fragment body, a one-row CSV) must still PASS.
@@ -588,6 +649,10 @@ def _artifact_defect(path: Path, outp: str) -> str | None:
             return f"produced unreadable output: {type(exc).__name__}: {exc}"
         if text.strip() == "":
             return "produced empty output (whitespace only)"
+    if outp == "pdf":
+        return _pdf_artifact_defect(path)
+    if outp == "pptx":
+        return _pptx_artifact_defect(path)
     return None
 
 
