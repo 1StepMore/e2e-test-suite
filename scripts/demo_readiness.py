@@ -166,8 +166,47 @@ def _neutral_cwd() -> Path:
     return d
 
 
+def _remote_main_sha(d: Path) -> str:
+    """远端 main 的 sha（读数信封用）。本地 origin/main 可能是旧的，不拿来判。
+
+    先 gh api（本机可用），再 git ls-remote；都拿不到返回空串 ⇒ 信封判 UNVERIFIED。
+    """
+    try:
+        url = subprocess.run(
+            ["git", "remote", "get-url", "origin"], cwd=str(d), capture_output=True, text=True, timeout=10
+        ).stdout.strip()
+    except Exception:
+        url = ""
+    m = re.search(r"github\.com[:/]([^/]+)/(.+?)(?:\.git)?/?$", url)
+    if m:
+        owner, name = m.group(1), m.group(2)
+        try:
+            r = subprocess.run(
+                ["gh", "api", f"repos/{owner}/{name}/commits/main", "--jq", ".sha"],
+                capture_output=True, text=True, timeout=20,
+            )
+            if r.returncode == 0 and r.stdout.strip():
+                return r.stdout.strip()
+        except Exception:
+            pass
+    try:
+        r = subprocess.run(
+            ["git", "ls-remote", "origin", "refs/heads/main"],
+            cwd=str(d), capture_output=True, text=True, timeout=25,
+        )
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.split()[0]
+    except Exception:
+        pass
+    return ""
+
+
 def repo_state(repo: str) -> dict:
-    """记录被测量的仓在什么状态（没有 sha 的读数不可复算）。"""
+    """记录被测量的仓在什么状态（没有 sha 的读数不可复算）。
+
+    读数信封（E2）：head 完整 sha + remote_main + on_remote_main —— 被测树是否
+    等于远端 main 由这里判，不靠人事后拿 gh 手比（2026-12-16 就因此作废过整轮）。
+    """
     d = repo_path(repo)
     if not (d / ".git").exists():
         return {"repo": repo, "present": False}
@@ -176,13 +215,21 @@ def repo_state(repo: str) -> dict:
         r = run_cmd(["git", *args], d, 15)
         return r["out"].strip()
 
+    head = g("rev-parse", "HEAD")
+    remote_main = _remote_main_sha(d)
     return {
         "repo": repo,
         "present": True,
         "branch": g("rev-parse", "--abbrev-ref", "HEAD"),
-        "sha": g("rev-parse", "--short", "HEAD"),
-        # 本地协作产物不算脏：dispatch_fix.sh 用 flock 打开的标记文件
-        "dirty": bool(g("status", "--porcelain", "--", ".", ":(exclude).coding-agent.lock")),
+        "sha": head[:7],
+        "head": head,
+        "remote_main": remote_main,
+        "on_remote_main": bool(remote_main) and head == remote_main,
+        # 本地协作产物不算脏：dispatch_fix.sh 用 flock 打开的标记文件；
+        # .venv 是隔离跑法（readiness_isolated.sh）软链进来的，不算脏
+        "dirty": bool(
+            g("status", "--porcelain", "--", ".", ":(exclude).coding-agent.lock", ":(exclude).venv")
+        ),
     }
 
 
@@ -1515,29 +1562,59 @@ def main(argv=None) -> int:
         k: sum(1 for r in results if r["status"] == k) for k in ("green", "red", "blocked", "todo")
     }
     measured = sorted({c["repo"] for c in results})
+    states = [repo_state(r) for r in measured]
+    # 读数信封（E2）：四个条件都满足才算 VERIFIED；否则 UNVERIFIED（既不判红也不判绿）
+    reasons: list[str] = []
+    for st in states:
+        if not st.get("present"):
+            reasons.append(f"{st['repo']}: 仓不在")
+            continue
+        if st.get("dirty"):
+            reasons.append(f"{st['repo']}: 工作树脏")
+        if not st.get("remote_main"):
+            reasons.append(f"{st['repo']}: 拿不到远端 main")
+        elif not st.get("on_remote_main"):
+            reasons.append(f"{st['repo']}: 被测 {st.get('sha')} != 远端 main {(st.get('remote_main') or '')[:7]}")
+    iso_tag = os.environ.get("HERMES_ISO_RUN", "")
+    if not iso_tag:
+        reasons.append("未在隔离副本里跑（缺 HERMES_ISO_RUN；用 readiness_isolated.sh）")
+    verified = not reasons
     payload = {
         "schema": "demo-readiness/v1",
-        "repo_states": [repo_state(r) for r in measured],
+        "repo_states": states,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "out_dir": str(outdir),
         "cells": results,
         "counts": counts,
         "exit_ok": counts["red"] == 0 and counts["todo"] == 0,
+        "envelope": {
+            "verified": verified,
+            "verdict": "VERIFIED" if verified else "UNVERIFIED",
+            "isolated": bool(iso_tag),
+            "iso_tag": iso_tag,
+            "reasons": reasons,
+        },
     }
     (outdir / "summary.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 
     # markdown
+    envline = (
+        f"- 读数信封：**{payload['envelope']['verdict']}**"
+        + (f"（隔离 {iso_tag}）" if iso_tag else "（未隔离）")
+        + ("" if verified else " — " + "；".join(reasons))
+    )
     lines = [
         "# demo 可交付 34 格现状",
         "",
         f"- 生成：{payload['generated_at']}",
         f"- 读数：**绿 {counts['green']} / 红 {counts['red']} / ⛔ {counts['blocked']} / 未造断言 {counts['todo']}**",
+        envline,
         f"- 证据：`{outdir}`",
         "- 被测量仓："
         + "；".join(
-            f"`{st['repo']}@{st.get('sha', '?')}{'*' if st.get('dirty') else ''}`"
+            f"`{st['repo']}@{st.get('sha', '?')}{'*' if st.get('dirty') else ''}{'=' if st.get('on_remote_main') else '≠'}`"
             for st in payload["repo_states"]
         ),
         "",
@@ -1564,7 +1641,10 @@ def main(argv=None) -> int:
                 for a in r["asserts"]:
                     if a["status"] in ("red", "blocked"):
                         print(f"  [{r['id']}] {a['assert']}: {a['detail']}")
-    return 0 if payload["exit_ok"] else 1
+    # 0 = 格子绿且信封 VERIFIED；1 = 有红/未造；3 = 格子绿但 UNVERIFIED
+    if not payload["exit_ok"]:
+        return 1
+    return 0 if verified else 3
 
 
 if __name__ == "__main__":
