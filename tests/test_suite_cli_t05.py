@@ -71,9 +71,12 @@ def _version_file_value() -> str:
 class TestNoLlmNeeded:
     """The gate decision itself — the deliverable's failing-first unit test."""
 
-    def test_fake_llm_means_no_llm_needed(self):
+    def test_fake_llm_means_no_llm_needed(self, monkeypatch):
         from omni_suite import cli
 
+        # #547: OMNI_TEST_FAKE_LLM is the same seam as --fake-llm, so CI sets it
+        # globally; drop it so this test proves the flag alone satisfies the gate.
+        monkeypatch.delenv("OMNI_TEST_FAKE_LLM", raising=False)
         assert cli._no_llm_needed([str(FIXTURE), "--fake-llm"]) is True
 
     def test_dry_run_means_no_llm_needed(self):
@@ -81,14 +84,19 @@ class TestNoLlmNeeded:
 
         assert cli._no_llm_needed([str(FIXTURE), "--dry-run"]) is True
 
-    def test_gates_only_means_no_llm_needed(self):
+    def test_gates_only_means_no_llm_needed(self, monkeypatch):
         from omni_suite import cli
 
+        # #547: same as above — the env var must not be what makes this pass.
+        monkeypatch.delenv("OMNI_TEST_FAKE_LLM", raising=False)
         assert cli._no_llm_needed([str(FIXTURE), "--gates-only"]) is True
 
-    def test_plain_run_needs_llm(self):
+    def test_plain_run_needs_llm(self, monkeypatch):
         from omni_suite import cli
 
+        # #547: with no flags a plain run needs an LLM, but the env var is
+        # equivalent to --fake-llm, so clear it before asserting the gate.
+        monkeypatch.delenv("OMNI_TEST_FAKE_LLM", raising=False)
         assert cli._no_llm_needed([str(FIXTURE)]) is False
 
 
