@@ -133,8 +133,15 @@ def _no_llm_needed(args: list[str]) -> bool:
 
     ``--dry-run`` executes nothing; ``--gates-only`` skips ORF and
     ``--fake-llm`` selects the fake seam — all three satisfy the env gate.
+    ``OMNI_TEST_FAKE_LLM=1`` is the same seam as ``--fake-llm`` (#482), so
+    the env var must satisfy the gate too.
     """
-    return "--dry-run" in args or "--gates-only" in args or "--fake-llm" in args
+    return (
+        "--dry-run" in args
+        or "--gates-only" in args
+        or "--fake-llm" in args
+        or os.environ.get("OMNI_TEST_FAKE_LLM") == "1"
+    )
 
 
 def main() -> None:
@@ -244,8 +251,9 @@ def _run_pipeline(args: list[str]) -> dict[str, Any]:
     opp = _resolve_tool("opp")
     ol = _resolve_tool("ol")
     orf = _resolve_tool("orf")
+    fake_llm = bool(kwargs.get("fake-llm")) or os.environ.get("OMNI_TEST_FAKE_LLM") == "1"
     env = {**os.environ, "OL_CONFIG_PATH": str(suite_root / "config" / "test_universal.yaml")}
-    if kwargs.get("fake-llm"):
+    if fake_llm:
         env["OMNI_TEST_FAKE_LLM"] = "1"
 
     stem = Path(file_path).stem
@@ -328,6 +336,7 @@ def _run_pipeline(args: list[str]) -> dict[str, Any]:
         source_lang=src,
         target_lang=tgt,
         target_format=fmt,
+        fake_llm=fake_llm,
     )
     if prior_manifest is not None:
         manifest.created_at = prior_manifest.created_at

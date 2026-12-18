@@ -71,6 +71,7 @@ class RunManifest:
     source_lang: str = "en"
     target_lang: str = "zh"
     target_format: str = "docx"
+    fake_llm: bool = False
     status: str = RUN_PARTIAL
     failed_stage: str | None = None
     created_at: str = field(default_factory=_now)
@@ -94,6 +95,7 @@ class RunManifest:
             source_lang=str(raw.get("source_lang", "en")),
             target_lang=str(raw.get("target_lang", "zh")),
             target_format=str(raw.get("target_format", "docx")),
+            fake_llm=bool(raw.get("fake_llm", False)),
             status=str(raw.get("status", RUN_PARTIAL)),
             failed_stage=raw.get("failed_stage"),
             created_at=str(raw.get("created_at", _now())),
@@ -129,19 +131,20 @@ class RunManifest:
         """A runnable ``omni-suite pipeline`` command resuming from the failure."""
         if not self.failed_stage:
             return ""
-        return " ".join(
-            [
-                "omni-suite",
-                "pipeline",
-                self.input_file,
-                "--resume-from",
-                self.failed_stage,
-                "--run-id",
-                self.run_id,
-                "--output",
-                self.output,
-            ]
-        )
+        parts = [
+            "omni-suite",
+            "pipeline",
+            self.input_file,
+            "--resume-from",
+            self.failed_stage,
+            "--run-id",
+            self.run_id,
+            "--output",
+            self.output,
+        ]
+        if self.fake_llm:
+            parts.append("--fake-llm")
+        return " ".join(parts)
 
     def summary(self) -> dict:
         return {
@@ -161,6 +164,7 @@ class RunManifest:
             "source_lang": self.source_lang,
             "target_lang": self.target_lang,
             "target_format": self.target_format,
+            "fake_llm": self.fake_llm,
             "status": self.status,
             "failed_stage": self.failed_stage,
             "created_at": self.created_at,
