@@ -230,8 +230,11 @@ jobs:
       # github.workspace. A relative path therefore resolves by accident, and a
       # "Config file not found" would read as an OL defect rather than a
       # workflow coupling. Anchoring states the dependency instead of implying it.
-      OPP_CONFIG_PATH: ${{ github.workspace }}/Omni_Pre_Processor/config/default.yaml
-      OL_CONFIG_PATH: ${{ github.workspace }}/Omni_Localizer/config/local.yaml
+      # suite#502 retired the member source trees, so the nightly resolves the
+      # suite-owned config copies instead (e2e#520): OPP's contract fixture and
+      # a nightly copy of OL's config/default.yaml (written below).
+      OPP_CONFIG_PATH: ${{ github.workspace }}/tests/contract/fixtures/opp_config.yaml
+      OL_CONFIG_PATH: ${{ github.workspace }}/config/ol-nightly.yaml
       # Generic OpenAI-compatible LLM channel (e2e-test-suite#473): any
       # provider, company gateway or local Ollama reachable via base_url +
       # model + key. `|| ''` is HONEST — a missing secret leaves every
@@ -318,7 +321,7 @@ jobs:
         # such file exists -> "Config file not found". Export an ABSOLUTE path;
         # the job cwd is the suite root, so a relative one would not resolve.
         run: |
-          cp Omni_Localizer/config/default.yaml Omni_Localizer/config/local.yaml
+          cp config/default.yaml config/ol-nightly.yaml
           # e2e-test-suite#194: the free-tier providers throttle on account-wide
           # in-flight requests (AMD ceiling 16, plus Zhipu congestion). One
           # validation run at a time is not enough — a single MD/XLIFF document
@@ -326,11 +329,8 @@ jobs:
           # the nightly exercises quality, not the upstream rate limiter; the
           # OL 429 backoff is still the first line of defence.
           #
-          # Write the MD override to BOTH configs. The pipeline scenarios pass
-          # `-c Omni_Localizer/config/default.yaml`; `--config` is precedence
-          # level 1 in ol_config.resolver, above OL_CONFIG_PATH (level 3), so
-          # editing only local.yaml leaves those scenarios at the schema default
-          # (max_md_concurrent=5) and re-tripped the AMD concurrency cap.
+          # Write the overrides to the nightly copy only; config/default.yaml
+          # stays read-only (suite#502: no member source tree is cloned).
           #
           # MD=1: the 8-unit MD fan-out at 5 hit AMD's 16-call ceiling (429).
           # XLIFF=5: 1 and 2 serialized the 30-unit fixture past the 900s step
@@ -341,8 +341,7 @@ jobs:
           import yaml
 
           for name in (
-              "Omni_Localizer/config/default.yaml",
-              "Omni_Localizer/config/local.yaml",
+              "config/ol-nightly.yaml",
           ):
               path = Path(name)
               cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -356,7 +355,8 @@ jobs:
               assert cfg["max_xliff_concurrent"] == 5
               print(f"{name}: max_md_concurrent=1 max_xliff_concurrent=5")
           PY
-          echo "OL_CONFIG_PATH=$GITHUB_WORKSPACE/Omni_Localizer/config/local.yaml" >> "$GITHUB_ENV"
+          # The job-level env already exports OL_CONFIG_PATH=config/ol-nightly.yaml
+          # (absolute), so no GITHUB_ENV write is needed here.
 
       # Preflight, not another assertion: `partition_usable_models` silently
       # drops models whose provider key is absent, so a role degrades to one
