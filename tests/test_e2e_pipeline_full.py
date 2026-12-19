@@ -517,7 +517,9 @@ class _FakeModelPool:
         self.target_lang = target_lang
 
     async def translate(self, text, src_lang, tgt_lang, context=None, **kwargs):
-        return f"[{str(tgt_lang).upper()}]"
+        # Echo the source behind the lang marker: OL 0.7.3's unshield now
+        # raises when a machine-token marker disappears (e2e#553).
+        return f"[{str(tgt_lang).upper()}] {text}"
 
     @classmethod
     def get_instance(cls, config_path: str | None = None) -> _FakeModelPool:
