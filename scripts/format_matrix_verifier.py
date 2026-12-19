@@ -1226,14 +1226,22 @@ def _write_minimal_fixture(inp: str, dest: Path) -> None:
 # Reporting
 # ---------------------------------------------------------------------------
 
-def _is_real_conversion(c: CellResult) -> bool:
+def _is_real_conversion(c: CellResult, real_pandoc: bool = False) -> bool:
     """True when the cell's output came from a real converter, not the fake-pandoc seam.
 
-    ``_cell_env()`` exports ``OMNI_TEST_FAKE_PANDOC=1`` for every cell, and ORF
-    swaps pandoc for a fixed-template stub in that mode. A fidelity score taken
-    against a stub measures nothing (e2e#429), so the report has to say which is
-    which — otherwise a reader sees 149 PASS and assumes real conversions.
+    ``_cell_env()`` exports ``OMNI_TEST_FAKE_PANDOC=1`` unless ``--real-pandoc``
+    is given, and ORF swaps pandoc for a fixed-template stub in that mode. A
+    fidelity score taken against a stub measures nothing (e2e#429), so the
+    report has to say which is which — otherwise a reader sees 149 PASS and
+    assumes real conversions.
+
+    With ``real_pandoc=True`` the seam is off, so a cell that actually ran
+    (``pass``/``fail``) used the real converter regardless of output format.
+    A skipped cell produced no artifact and is never a real conversion. The
+    default keeps the old output-format-based verdict unchanged.
     """
+    if real_pandoc:
+        return c.status != "skip"
     return c.path == "xliff" or _AVAIL_MAP.get(c.outp) != "pandoc"
 
 
@@ -1296,9 +1304,15 @@ def _load_cells_jsonl(path: Path) -> list[CellResult]:
     return cells
 
 
-def _render_markdown(result: MatrixResult) -> str:
-    real_n = sum(1 for c in result.cells if c.status == "pass" and _is_real_conversion(c))
-    stub_n = sum(1 for c in result.cells if c.status == "pass" and not _is_real_conversion(c))
+def _render_markdown(result: MatrixResult, real_pandoc: bool = False) -> str:
+    real_n = sum(
+        1 for c in result.cells
+        if c.status == "pass" and _is_real_conversion(c, real_pandoc)
+    )
+    stub_n = sum(
+        1 for c in result.cells
+        if c.status == "pass" and not _is_real_conversion(c, real_pandoc)
+    )
     lines = [
         "# Format Matrix Verifier",
         "",
@@ -1308,18 +1322,30 @@ def _render_markdown(result: MatrixResult) -> str:
         f"**Fail**: {result.failed} | "
         f"**Duration**: {result.total_duration_s:.1f}s",
         "",
-        f"> **Pandoc-backed outputs run against a fake seam** "
-        f"(`OMNI_TEST_FAKE_PANDOC=1`, see `_cell_env()`): {stub_n} passing cell(s) verify "
-        f"pipeline wiring only — their `Real` column is `no` and any fidelity score is "
-        f"meaningless (e2e#429). {real_n} passing cell(s) used a real converter (`Real` = "
-        f"`yes`) and their scores are meaningful.",
-        "",
+    ]
+    if real_pandoc:
+        lines += [
+            f"> **Real pandoc run** (`--real-pandoc`, `OMNI_TEST_FAKE_PANDOC` is unset): "
+            f"{real_n} passing cell(s) used a real converter (`Real` = `yes`) and their "
+            f"fidelity scores are meaningful.",
+            "",
+        ]
+    else:
+        lines += [
+            f"> **Pandoc-backed outputs run against a fake seam** "
+            f"(`OMNI_TEST_FAKE_PANDOC=1`, see `_cell_env()`): {stub_n} passing cell(s) verify "
+            f"pipeline wiring only — their `Real` column is `no` and any fidelity score is "
+            f"meaningless (e2e#429). {real_n} passing cell(s) used a real converter (`Real` = "
+            f"`yes`) and their scores are meaningful.",
+            "",
+        ]
+    lines += [
         "| Path | Input | Output | Status | Time | Real | Fid | Detail |",
         "|-------|-------|--------|--------|------|------|-----|--------|",
     ]
     for c in result.cells:
         d = c.detail or c.skip_reason
-        real = "yes" if _is_real_conversion(c) else "no"
+        real = "yes" if _is_real_conversion(c, real_pandoc) else "no"
         fid = f"{c.fidelity:.2f}" if c.fidelity else "—"
         lines.append(
             f"| {c.path} | {c.inp} | {c.outp} | {c.status.upper()} | "
@@ -1403,7 +1429,8 @@ def main() -> int:
         rebuild.cells = _load_cells_jsonl(jsonl)
         rebuild.total_duration_s = sum(c.duration_s for c in rebuild.cells)
         md_path = src_dir / "matrix.md"
-        md_path.write_text(_render_markdown(rebuild), encoding="utf-8")
+        md_path.write_text(
+            _render_markdown(rebuild, real_pandoc=args.real_pandoc), encoding="utf-8")
         print(f"Re-rendered {len(rebuild.cells)} cells "
               f"(pass={rebuild.passed} skip={rebuild.skipped} fail={rebuild.failed})")
         print(f"Report: {md_path}")
@@ -1502,7 +1529,8 @@ def main() -> int:
     result.total_duration_s = time.monotonic() - t0
 
     md_path = out_dir / "matrix.md"
-    md_path.write_text(_render_markdown(result), encoding="utf-8")
+    md_path.write_text(
+        _render_markdown(result, real_pandoc=args.real_pandoc), encoding="utf-8")
     if args.json:
         json_path = out_dir / "matrix.json"
         json_path.write_text(_render_json(result), encoding="utf-8")
