@@ -9,12 +9,15 @@
     创建或激活；CI 与 WSL 工作流依赖它们，因此本脚本**绝不触碰**这两个目录，
     而是在 .venv_win/ 建立独立的 Windows 原生 venv。
 
+    消费模式（suite#502）：本仓不携带 OPP / OL / ORF 源码树，三者是
+    pyproject.toml 里 pin 的 PyPI 发行版，因此不再 clone 子仓库、不再做
+    editable 安装（与 scripts/setup_dev.sh 的 consumer 语义对齐）。
+
     步骤：
-      1. 校验 Python >= 3.13
-      1.5. 自动克隆缺失的子仓库（OPP / OL / ORF；URL 可用 OMNI_*_URL 覆盖）
+      1. 探测可用 Python（跳过 Store 占位符）并校验 >= 3.13
       2. 创建 / 复用 .venv_win/
-      3. editable 安装三个子仓库（OPP / OL / ORF）
-      4. 校验子仓库版本与 COMPATIBILITY.md 一致
+      3. editable 安装根工程（omni_security 先行）
+      4. 校验已安装成员包版本与 COMPATIBILITY.md 一致
       5. 复制 .env.example -> .env
       6. 校验 pandoc
       7. 运行 C-3 契约冒烟测试
@@ -45,92 +48,94 @@ $ProjectRoot = Split-Path -Parent $ScriptDir
 # Windows 原生 venv（与 Linux 的 .venv / .venv_ol 分离，互不干扰）
 $VenvDir  = Join-Path $ProjectRoot '.venv_win'
 $VenvPy   = Join-Path $VenvDir 'Scripts\python.exe'
-$SubRepos = @('Omni_Pre_Processor', 'Omni_Localizer', 'Omni_Re_Formatter')
 
 Write-Info "项目根目录: $ProjectRoot"
 
-# ─ 步骤 1 — 校验 Python >= 3.13 ─────────────────────────────────────────────
+# ─ 步骤 1 — 探测可用 Python 并校验 >= 3.13 ──────────────────────────────────
+# Windows PATH 上的 `python` 可能是 Microsoft Store 占位符
+# (%LOCALAPPDATA%\Microsoft\WindowsApps\python.exe)：它不做任何解释，直接退出
+# 9009 且无输出。旧实现只取 Get-Command 的 Source 就接受，再对空输出调用
+# .Trim() ⇒ "You cannot call a method on a null-valued expression."（#480）。
+# 现在对每个候选**真跑一次探针**，只有 exit 0 且输出形如 "X.Y" 才采纳。
 Write-Info "检查 Python 版本 …"
+
+function Invoke-PythonProbe {
+    param([string]$Exe, [string[]]$ExtraArgs)
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $rc = -1
+    $output = ''
+    try {
+        $probeArgs = @($ExtraArgs) + @('-c', "import sys; print('%d.%d' % sys.version_info[:2])")
+        $raw = & $Exe @probeArgs 2>&1
+        $rc = $LASTEXITCODE
+        if ($null -ne $raw) {
+            $output = (($raw | ForEach-Object { "$_" }) -join "`n").Trim()
+        }
+    } catch {
+        $rc = -1
+        $output = ''
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+    return @{ ExitCode = $rc; Output = $output }
+}
+
 $PythonExe = $null
-foreach ($candidate in @('python', 'py')) {
-    $cmd = Get-Command $candidate -ErrorAction SilentlyContinue
-    if ($cmd) { $PythonExe = $cmd.Source; break }
-}
-if (-not $PythonExe) {
-    Write-Err "未找到 Python。请安装 Python >= 3.13 并加入 PATH。"
-    exit 1
-}
-
-$VersionRaw = & $PythonExe -c "import sys; print('%d.%d' % sys.version_info[:2])"
-$Parts = $VersionRaw.Trim().Split('.')
-if ([int]$Parts[0] -lt 3 -or ([int]$Parts[0] -eq 3 -and [int]$Parts[1] -lt 13)) {
-    Write-Err "需要 Python >= 3.13，当前为 $VersionRaw"
-    exit 1
-}
-Write-Ok "Python $VersionRaw 已就绪"
-
-# ── 步骤 1.5 — 自动克隆缺失的子仓库 ──────────────────────────────────────────
-# 干净 clone 套件仓时三个子仓库（OPP/OL/ORF）并不在内 ⇒ 若不补齐，步骤 3 会对
-# 不存在的目录做 pip install -e 必死（#456 的 .ps1 残余——.sh 侧已由 PR #458
-# 修复，ps1 是另一条代码路径，此前既无 clone 也无前置检查，#462）。
-# 语义对齐 setup_dev.sh 的 clone_submodules_if_needed()：缺哪个补哪个、已克隆
-# （目录含 .git）则跳过；URL 可用环境变量覆盖（离线/镜像/本地 fixture 场景）：
-#   OMNI_OPP_URL / OMNI_OL_URL / OMNI_ORF_URL
-# 全程 -LiteralPath：仓库根路径可能含中文或空格。
-function Initialize-SubRepos {
-    $Urls = @{
-        'Omni_Pre_Processor' = 'https://github.com/1StepMore/Omni_Pre_Processor.git'
-        'Omni_Localizer'     = 'https://github.com/1StepMore/Omni_Localizer.git'
-        'Omni_Re_Formatter'  = 'https://github.com/1StepMore/Omni_Re_Formatter.git'
+$PythonVersion = $null
+$ProbeFailures = @()
+$Candidates = @(
+    @{ Name = 'python';  Args = @() },
+    @{ Name = 'py';      Args = @('-3') },
+    @{ Name = 'python3'; Args = @() }
+)
+foreach ($candidate in $Candidates) {
+    # -All：同一个名字可能先命中 Store 占位符、后面才是真解释器（本机即如此：
+    # 真 Python 3.14 在 %LOCALAPPDATA%\Python\bin，PATH 里排在 WindowsApps 之后）。
+    $cmds = @(Get-Command $candidate.Name -All -ErrorAction SilentlyContinue)
+    if ($cmds.Count -eq 0) {
+        $ProbeFailures += ("{0} -> 未找到可执行文件" -f $candidate.Name)
+        continue
     }
-    $OverrideVars = @{
-        'Omni_Pre_Processor' = 'OMNI_OPP_URL'
-        'Omni_Localizer'     = 'OMNI_OL_URL'
-        'Omni_Re_Formatter'  = 'OMNI_ORF_URL'
-    }
-    foreach ($repo in $SubRepos) {
-        $Target    = Join-Path $ProjectRoot $repo
-        $TargetGit = Join-Path $Target '.git'
-        if (Test-Path -LiteralPath $TargetGit) {
-            Write-Ok "$repo already cloned"
+    $accepted = $false
+    foreach ($cmd in $cmds) {
+        $exe = $cmd.Source
+        if (-not $exe) { continue }
+        if ($exe -match '\\WindowsApps\\') {
+            $ProbeFailures += ("{0} -> 跳过 Microsoft Store 占位符: {1}" -f $candidate.Name, $exe)
             continue
         }
-        $Url = $Urls[$repo]
-        $Override = [Environment]::GetEnvironmentVariable($OverrideVars[$repo])
-        if ($Override) { $Url = $Override }
-        if (Test-Path -LiteralPath $Target) {
-            Write-Err "目录存在但不是 git 克隆（缺 .git）: $Target"
-            Write-Err "  先删除该目录，或手动执行: git clone --depth 1 $Url <目标目录>"
-            exit 1
+        $probe = Invoke-PythonProbe -Exe $exe -ExtraArgs $candidate.Args
+        $lines = @($probe.Output -split "`r?`n" | Where-Object { $_ -match '\S' })
+        $lastLine = if ($lines.Count -gt 0) { $lines[$lines.Count - 1].Trim() } else { '' }
+        if ($probe.ExitCode -ne 0 -or -not $lastLine) {
+            $ProbeFailures += ("{0} ({1}) -> 探针失败: exit {2}, 输出空" -f $candidate.Name, $exe, $probe.ExitCode)
+            continue
         }
-        Write-Info "Cloning $repo from $Url"
-        # 一次 TLS 抖动不该让「一条命令自举」整体失败（#467）：有限重试 3 次、
-        # 间隔 5s，重试前清掉半成品目录；仍失败则保留可行动报错。
-        # 与 setup_dev.sh 的 clone_submodules_if_needed() 重试语义（#469）对齐。
-        $Cloned = $false
-        for ($Attempt = 1; $Attempt -le 3; $Attempt++) {
-            & git clone --depth 1 $Url $Target
-            if ($LASTEXITCODE -eq 0) { $Cloned = $true; break }
-            Remove-Item -LiteralPath $Target -Recurse -Force -ErrorAction SilentlyContinue
-            if ($Attempt -lt 3) {
-                Write-Warn2 "Clone of $repo failed (attempt $Attempt/3), retrying in 5s …"
-                Start-Sleep -Seconds 5
-            }
+        if ($lastLine -notmatch '^(\d+)\.(\d+)$') {
+            $ProbeFailures += ("{0} ({1}) -> 探针输出不可解析: '{2}'" -f $candidate.Name, $exe, $lastLine)
+            continue
         }
-        if (-not $Cloned) {
-            Write-Err "Failed to clone $repo after 3 attempts. Run manually: git clone --depth 1 $Url <目标目录>"
-            exit 1
+        $major = [int]$Matches[1]
+        $minor = [int]$Matches[2]
+        if ($major -lt 3 -or ($major -eq 3 -and $minor -lt 13)) {
+            $ProbeFailures += ("{0} ({1}) -> 版本 {2} 低于 3.13" -f $candidate.Name, $exe, $lastLine)
+            continue
         }
-        Write-Ok "$repo cloned"
+        $PythonExe = $exe
+        $PythonVersion = $lastLine
+        $accepted = $true
+        break
     }
+    if ($accepted) { break }
 }
-
-Write-Info "检查子仓库克隆 …"
-if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-    Write-Err "未找到 git —— 自动克隆子仓库需要它。请安装 Git for Windows 并加入 PATH，或手动克隆三个子仓后重跑。"
+if (-not $PythonExe) {
+    Write-Err "未找到可用的 Python >= 3.13。已尝试："
+    foreach ($reason in $ProbeFailures) { Write-Err "  - $reason" }
+    Write-Err "请安装 Python >= 3.13 并确保其可执行文件排在 PATH 中 Store 占位符之前。"
     exit 1
 }
-Initialize-SubRepos
+Write-Ok "Python $PythonVersion 已就绪（$PythonExe）"
 
 # ── 步骤 2 — 创建 / 复用 Windows venv ────────────────────────────────────────
 if (-not $CheckOnly) {
@@ -154,10 +159,10 @@ if (-not (Test-Path $VenvPy)) {
     }
 }
 
-# ── 步骤 3 — editable 安装根工程 + 三个子仓库 ────────────────────────────────
+# ── 步骤 3 — editable 安装根工程 ─────────────────────────────────────────────
 if (-not $CheckOnly) {
     if (-not (Test-Path $VenvPy)) { exit 1 }
-    Write-Info "安装根工程与子仓库（editable）…"
+    Write-Info "安装根工程（editable）…"
 
     # pip 24+ 默认经 truststore 用 Windows 证书库（Schannel）做 TLS。实测部分
     # Windows 机器上该路径吞吐仅 ~12 kB/s，大型索引页（如 rapidfuzz 的 /simple
@@ -202,24 +207,17 @@ if (-not $CheckOnly) {
     Write-Info "安装 workspace 成员 omni_security（先于根工程，pip 才能解析）…"
     & $VenvPy -m pip install -e (Join-Path $ProjectRoot 'omni_security')
     if ($LASTEXITCODE -ne 0) { Write-Err "workspace 成员 omni_security 安装失败"; exit 1 }
-    $InstallArgs = @()
     # 根工程（omni_suite / omni_mcp / omni_metrics）必须一并安装：它的运行时依赖
-    # （mcp / anyio，见 pyproject.toml 的 mcp extra 与 dependencies）不在三个子仓库的
-    # 依赖里，而步骤 7 的 C-3 冒烟测试会在进程内 import opp.mcp.server → 缺 mcp 就红。
-    # setup_dev.sh 走 `uv sync` 时会一并装上根 workspace，此处对齐同一语义。
-    $InstallArgs += @('-e', "${ProjectRoot}[dev]")
-    foreach ($repo in $SubRepos) {
-        # OL 的 MCP 入口（ol-mcp console script）需要 [mcp] extra；与 setup_dev.sh
-        # 的 `-e "$WORKSPACE_ROOT/Omni_Localizer[mcp]"` 对齐（#471）。
-        $spec = if ($repo -eq 'Omni_Localizer') { (Join-Path $ProjectRoot $repo) + '[mcp]' } else { Join-Path $ProjectRoot $repo }
-        $InstallArgs += @('-e', $spec)
-    }
-    & $VenvPy -m pip install @InstallArgs
+    # （mcp / anyio，见 pyproject.toml 的 mcp extra 与 dependencies）不在成员发布版
+    # 的依赖里，而步骤 7 的 C-3 冒烟测试会在进程内 import opp.mcp.server → 缺 mcp
+    # 就红。消费模式（suite#502）下三个成员由 pyproject.toml 里的 PyPI pin 解析，
+    # 不再对本地源码树做 -e 安装。
+    & $VenvPy -m pip install -e "${ProjectRoot}[dev]"
     if ($LASTEXITCODE -ne 0) { Write-Err "editable 安装失败"; exit 1 }
-    Write-Ok "OMNI-SUITE / OPP / OL / ORF 安装完成"
+    Write-Ok "OMNI-SUITE 安装完成"
 }
 
-# ── 步骤 4 — 校验子仓库版本与 COMPATIBILITY.md 一致 ──────────────────────────
+# ── 步骤 4 — 校验已安装成员版本与 COMPATIBILITY.md 一致 ──────────────────────
 $CompatFile = Join-Path $ProjectRoot 'COMPATIBILITY.md'
 $VersionFile = Join-Path $ProjectRoot 'VERSION'
 if ((Test-Path $CompatFile) -and (Test-Path $VersionFile)) {
@@ -234,11 +232,31 @@ if ((Test-Path $CompatFile) -and (Test-Path $VersionFile)) {
         $Cells = $CompatLine.Line.Split('|') | ForEach-Object { $_.Trim() }
         # 表格形如 | Suite | OL | OPP | ORF | ... ，去掉首尾空单元格
         $Expected = @{ OL = $Cells[2]; OPP = $Cells[3]; ORF = $Cells[4] }
+        # 消费模式：读 venv 里已安装发行版的元数据版本（不是源码树 pyproject.toml）。
+        $MemberPkgs = @(
+            @{ Key = 'OL';  Pkg = 'omni-localizer' },
+            @{ Key = 'OPP'; Pkg = 'omni-pre-processor' },
+            @{ Key = 'ORF'; Pkg = 'omni-re-formatter' }
+        )
         $Actual = @{}
-        foreach ($kv in @(@('OL', 'Omni_Localizer'), @('OPP', 'Omni_Pre_Processor'), @('ORF', 'Omni_Re_Formatter'))) {
-            $pyproj = Join-Path $ProjectRoot (Join-Path $kv[1] 'pyproject.toml')
-            $m = Select-String -Path $pyproj -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
-            $Actual[$kv[0]] = if ($m) { $m.Matches[0].Groups[1].Value } else { '?' }
+        foreach ($member in $MemberPkgs) {
+            $installed = 'unknown'
+            if (Test-Path -LiteralPath $VenvPy) {
+                $prevEap = $ErrorActionPreference
+                $ErrorActionPreference = 'Continue'
+                try {
+                    $out = & $VenvPy -c "import importlib.metadata as m; print(m.version('$($member.Pkg)'))" 2>&1
+                    if ($LASTEXITCODE -eq 0 -and $null -ne $out) {
+                        $text = (($out | ForEach-Object { "$_" }) -join "`n").Trim()
+                        if ($text) { $installed = $text }
+                    }
+                } catch {
+                    $installed = 'unknown'
+                } finally {
+                    $ErrorActionPreference = $prevEap
+                }
+            }
+            $Actual[$member.Key] = $installed
         }
         $Mismatch = $false
         foreach ($key in @('OL', 'OPP', 'ORF')) {
@@ -246,9 +264,9 @@ if ((Test-Path $CompatFile) -and (Test-Path $VersionFile)) {
             if ($Expected[$key] -and $Expected[$key] -ne $Actual[$key]) { $Mismatch = $true }
         }
         if ($Mismatch) {
-            Write-Warn2 "子仓库版本与 COMPATIBILITY.md 不一致（开发可接受，发布必须一致）。"
+            Write-Warn2 "已安装成员包版本与 COMPATIBILITY.md 不一致（开发可接受，发布必须一致）。"
         } else {
-            Write-Ok "子仓库版本与 COMPATIBILITY.md 一致"
+            Write-Ok "已安装成员包版本与 COMPATIBILITY.md 一致"
         }
     }
 }
