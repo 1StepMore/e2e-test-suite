@@ -1728,13 +1728,14 @@ wheels = [
 
 [[package]]
 name = "omni-localizer"
-version = "0.7.2"
+version = "0.7.3"
 source = { registry = "https://mirrors.cloud.tencent.com/pypi/simple/" }
 dependencies = [
     { name = "hypomnema" },
     { name = "jinja2" },
     { name = "litellm" },
     { name = "markdown-it-py" },
+    { name = "mcp" },
     { name = "openevalkit" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-sdk" },
@@ -1751,9 +1752,9 @@ dependencies = [
     { name = "translate-toolkit" },
     { name = "typer" },
 ]
-sdist = { url = "https://mirrors.cloud.tencent.com/pypi/packages/0a/8d/46cd6fb69a9128a311d273c97bb5c37734b80f97377f49cf8579e66356ef/omni_localizer-0.7.2.tar.gz", hash = "sha256:39cea6e8db43efd1723dedb191ffc23fc1914a4af89f7250771dc52d52e7fc0d" }
+sdist = { url = "https://mirrors.cloud.tencent.com/pypi/packages/d0/09/7b55e3326986de1fcc5cfc6dac6785dd722b4aa451c495f7d54b05dcb2e7/omni_localizer-0.7.3.tar.gz", hash = "sha256:b6c4725201007b3c22a1b060a9a3fd045c572b4e19e7d7ff1db4498fb222ebfa" }
 wheels = [
-    { url = "https://mirrors.cloud.tencent.com/pypi/packages/56/7b/26f09c32ba561c14b4e12aa609c6b59e14bff67166b7719599d0bb4c5318/omni_localizer-0.7.2-py3-none-any.whl", hash = "sha256:dde1c69bab66012ace23a487af1a6ac7ac8105dfac4b9f5294fe286ccfbf40ed" },
+    { url = "https://mirrors.cloud.tencent.com/pypi/packages/b9/f9/e22d981838456076abc061b20c7628c92d1be22c3bd5d08f46f462213ed5/omni_localizer-0.7.3-py3-none-any.whl", hash = "sha256:f2f410258d25408c9f305a2592134f717550106295fa5fa4a4ecbd2eda88c1af" },
 ]
 
 [[package]]
@@ -1787,7 +1788,7 @@ wheels = [
 
 [[package]]
 name = "omni-re-formatter"
-version = "0.5.0"
+version = "0.5.1"
 source = { registry = "https://mirrors.cloud.tencent.com/pypi/simple/" }
 dependencies = [
     { name = "anyio" },
@@ -1808,9 +1809,9 @@ dependencies = [
     { name = "tqdm" },
     { name = "translate-toolkit" },
 ]
-sdist = { url = "https://mirrors.cloud.tencent.com/pypi/packages/c9/ae/81718ffb29f31c2251a91c332ac6d21993e12a3f51245f84f4515be601be/omni_re_formatter-0.5.0.tar.gz", hash = "sha256:706280b98edf746834979351c08b33e8f8a91072c3a15bf9129af792256c95fe" }
+sdist = { url = "https://mirrors.cloud.tencent.com/pypi/packages/88/c4/9fdb5abf1d9eb9fe52bc3d079b21c658eae1967deb730f4a0fdd5d65426e/omni_re_formatter-0.5.1.tar.gz", hash = "sha256:a470474dcfa3da17274fa7dc2f456d5394e640d17566ce3053010ba553c182e7" }
 wheels = [
-    { url = "https://mirrors.cloud.tencent.com/pypi/packages/5e/64/00d941862ef56768da4fefcc0ca508c0c4ca19e69eec7ece5ec1d37ea4d8/omni_re_formatter-0.5.0-py3-none-any.whl", hash = "sha256:469efa8bb7a55369487e9baf167336964e90a2383b2a5d59c862e8c1586802b8" },
+    { url = "https://mirrors.cloud.tencent.com/pypi/packages/d9/c2/d9aec2bf6dd66034bdeed71f27c3ebf01cfa224a6c18657b62815cd36a93/omni_re_formatter-0.5.1-py3-none-any.whl", hash = "sha256:68bd9194f30fea4afcb943caea7297233c4e252a01642c01141ab804a4aec3a0" },
 ]
 
 [[package]]
@@ -1820,7 +1821,7 @@ source = { editable = "omni_security" }
 
 [[package]]
 name = "omni-suite"
-version = "0.5.0"
+version = "0.5.1"
 source = { editable = "." }
 dependencies = [
     { name = "anyio" },
@@ -1869,9 +1870,9 @@ requires-dist = [
     { name = "markdownify", marker = "extra == 'dev'", specifier = ">=0.11.0" },
     { name = "mcp", specifier = ">=2.0.0,<3.0.0" },
     { name = "nbformat", marker = "extra == 'dev'", specifier = ">=5.0.0" },
-    { name = "omni-localizer", specifier = "==0.7.2" },
+    { name = "omni-localizer", specifier = "==0.7.3" },
     { name = "omni-pre-processor", specifier = "==0.10.0" },
-    { name = "omni-re-formatter", specifier = "==0.5.0" },
+    { name = "omni-re-formatter", specifier = "==0.5.1" },
     { name = "omni-security", editable = "omni_security" },
     { name = "openpyxl", marker = "extra == 'dev'", specifier = ">=3.1.0" },
     { name = "opentelemetry-api", marker = "extra == 'dev'", specifier = ">=1.20.0" },
