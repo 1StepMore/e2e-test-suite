@@ -20,6 +20,7 @@ import argparse
 import glob
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -29,6 +30,24 @@ import yaml
 
 def resolve(expr: str, ctx: dict) -> str:
     return expr.format(**ctx)
+
+
+def seed_repo(src: Path, repo_root: Path) -> None:
+    """把 seed 树逐文件铺进成员仓根：缺的才拷，已有的保留（#548）。
+
+    不能整棵目录覆盖：seed/autoinfo/.autoinfo/config.yaml 只写 llm:，
+    覆盖成员仓里带 domains 的同名文件会让需要 topic 的格全部 blocked。
+    """
+    for item in sorted(src.rglob("*")):
+        if not item.is_file():
+            continue
+        dst = repo_root / item.relative_to(src)
+        if dst.exists():
+            print(f"[seed] keep existing {dst}")
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(item, dst)
+        print(f"[seed] copied {item} -> {dst}")
 
 
 def dig(data, path: str):
@@ -135,14 +154,8 @@ def main() -> int:
         if args.seed_dir and cell["repo"] not in seeded:
             src = Path(args.seed_dir) / cell["repo"]
             if src.is_dir():
-                import shutil
-                for item in src.iterdir():
-                    dst = repo_root / item.name
-                    if item.is_dir():
-                        shutil.copytree(item, dst, dirs_exist_ok=True)
-                    else:
-                        shutil.copy2(item, dst)
                 print(f"[seed] {cell['repo']} <- {src}")
+                seed_repo(src, repo_root)
             seeded.add(cell["repo"])
 
         art_dir = cell_dir / "artifacts"
