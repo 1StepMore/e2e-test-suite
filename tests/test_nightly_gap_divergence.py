@@ -7,6 +7,7 @@ channels cell by cell: any ``(inp, outp, path)`` whose status differs — or
 that exists on one side only — counts into ``regression_gap``.
 """
 import json
+import subprocess
 
 import pytest
 
@@ -42,6 +43,41 @@ class TestFindDivergentCells:
         assert divergent[0]["cell"]["inp"] == "eml"
         assert divergent[0]["CLI"]["status"] == "skip"
         assert divergent[0]["MCP"]["status"] == "missing"
+
+
+class TestRunVerifierRealPandoc:
+    """e2e#558: CLI 通道默认 fake pandoc，MCP 通道是真 pandoc ⇒ 口径不一致。
+
+    ``run_verifier`` 必须给认 ``--real-pandoc`` 的验证器带上它（CLI），
+    不认的那个（MCP）不能硬传。
+    """
+
+    @staticmethod
+    def _capture(monkeypatch):
+        cmds = []
+
+        def fake_run(cmd, **kwargs):
+            cmds.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        monkeypatch.setattr(ng.subprocess, "run", fake_run)
+        return cmds
+
+    def test_cli_channel_passes_real_pandoc(self, tmp_path, monkeypatch):
+        cmds = self._capture(monkeypatch)
+        payload = ng.run_verifier("python", "format_matrix_verifier.py",
+                                  tmp_path, timeout=5)
+
+        assert "--real-pandoc" in cmds[0]
+        assert payload["options_applied"]["real_pandoc"] is True
+
+    def test_mcp_channel_does_not_get_real_pandoc(self, tmp_path, monkeypatch):
+        cmds = self._capture(monkeypatch)
+        payload = ng.run_verifier("python", "mcp_matrix_verifier.py",
+                                  tmp_path, timeout=5)
+
+        assert "--real-pandoc" not in cmds[0]
+        assert "real_pandoc" not in payload["options_applied"]
 
 
 class TestMdCsvClassification:
