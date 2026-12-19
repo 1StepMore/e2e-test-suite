@@ -29,4 +29,5 @@ control.
 | ping Health check: print OL server version. |
 | verify-terms Verify glossary term usage in translated content. |
 | profile-doc Profile a document's writing style and emit a StyleGuide. |
+| version Show the installed OL version. |
 ++

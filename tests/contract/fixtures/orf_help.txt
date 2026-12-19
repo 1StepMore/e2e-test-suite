@@ -16,4 +16,6 @@ apply-xliff Backfill a translated XLIFF into the original document,...
 capabilities Print ORF module capabilities (formats, tools).
 convert-batch Convert a whole directory of MD files into an output...
 detect-format Detect the file format of a document.
+doctor Read-only self-check: can ORF run on this machine?
 info Show information about a document file.
+version Print the ORF version (same output as --version).
