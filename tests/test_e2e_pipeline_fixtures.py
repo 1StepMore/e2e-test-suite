@@ -53,9 +53,10 @@ class _FakeModelPool:
         text = args[0] if args else kwargs.get("text", "")
         if text in self._TRANSLATE_MAP:
             return self._TRANSLATE_MAP[text]
-        # Default: return a safe ZH marker that won't break XLIFF XML
-        # (source may contain '&', '<', '>' chars that break <target>).
-        return "[ZH]"
+        # Echo the source behind a ZH marker so shield placeholders
+        # ([OL:...:NNNN]) survive: OL 0.7.3 verifies machine-token markers
+        # come back verbatim (ShieldIntegrityError otherwise, e2e#553).
+        return f"[ZH] {text}"
 
 
 class _FakePandocRunner:

@@ -16,6 +16,7 @@
 | 0.4.0 | 0.5.9 | 0.9.0 | 0.4.16 | OPP#28 — CRITICAL: correct PDF text + image positions for top-left page space. Fixes OPP#24's wrong bottom-left origin assumption (M.d<0 → use bbox[1], not page_h-bbox[3]). Adds `position:absolute` to <p> tags. 552pt image offset resolved. |
 | 0.4.0 | 0.7.1 | 0.9.1 | 0.4.17 | OL v0.7.1 (21 MCP tools, quality gates), OPP v0.9.1 patch, ORF v0.4.17 Foreman/Specialist |
 | 0.5.0 | 0.7.2 | 0.10.0 | 0.5.0 | OPP#80 — per-paragraph table cells: `table_{t}_r{r}_c{c}_para{p}` resname (opt-in via `OPP_TABLE_PARAGRAPH_UNITS`, default off). Contract 1.0 -> 1.1. Bare resname semantics unchanged. OL 0.7.2 is the pinned release. |
+| 0.5.1 | 0.7.3 | 0.10.0 | 0.5.1 | OL 0.7.3: `mcp>=2` 提进基础依赖（OL#281）+ fake LLM cue 修复（OL#299，e2e#507）；ORF 0.5.1: `orf doctor` + `--json` 错误信封 + KNOWN_ISSUES（ORF#155/#157/#152）。 |
 
 ## Consumption model (since suite 0.5.0 + this decoupling)
 
@@ -25,8 +26,8 @@ The suite is a **pure consumer** of the three member repos: they are installed a
 ```toml
 # pyproject.toml -> [project].dependencies
 "omni-pre-processor==0.10.0",
-"omni-localizer==0.7.2",
-"omni-re-formatter==0.5.0",
+"omni-localizer==0.7.3",
+"omni-re-formatter==0.5.1",
 ```
 
 - `[tool.uv.workspace] members` keeps only the in-repo `omni_security` package.
