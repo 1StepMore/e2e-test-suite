@@ -288,9 +288,15 @@ def main() -> int:
         m = re.search(r"summary:\s*(.+)", rr["out"] or "")
         summary = m.group(1).strip() if m else ""
         failed = int((re.search(r"failed:\s*(\d+)", summary) or [0, 10**6])[1]) if summary else 10**6
+        unconfigured = int((re.search(r"unconfigured:\s*(\d+)", summary) or [0, 0])[1]) if summary else 0
         result["run"] = {"category": args.run_category, "rc": rr["rc"], "secs": rr["secs"],
-                         "summary": summary, "failed": failed}
-        if rr["rc"] != 0 or failed != 0:
+                         "summary": summary, "failed": failed, "unconfigured": unconfigured}
+        # AutoMedia#842 (validate: exit 3 for unconfigured scenarios): rc=3 means
+        # "some scenario is unconfigured" (a declared env gate, not a verdict —
+        # see the module docstring). Accept 0 or 3 so long as nothing ``failed``;
+        # rc=3 with no unconfigured count is still treated as red.
+        rc_ok = rr["rc"] == 0 or (rr["rc"] == 3 and unconfigured > 0)
+        if not rc_ok or failed != 0:
             reds.append(f"dispatcher run failed: rc={rr['rc']} summary={summary!r}")
 
     result["red"] = reds
