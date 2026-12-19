@@ -37,6 +37,11 @@ WS = Path(os.environ.get("HERMES_WORKSPACE", "/mnt/d/Hermes-Workspace"))
 PROJ = WS / "01-Projects"
 DEV = WS / "00-Records/dev-assets"
 
+# 第七面「跨仓链」的格不属于任何单个仓，Cell.repo 里用的是一个伪仓名。
+# 它照常进 repo_states（读数里看得见），但不参与读数信封判定：否则一座满格的
+# run 会永远因为「跨仓链: 仓不在」被判 UNVERIFIED。
+PSEUDO_REPOS = {"跨仓链"}
+
 
 # ─────────────────────────── 断言 ───────────────────────────
 @dataclass
@@ -1490,6 +1495,30 @@ def cells() -> list[Cell]:
 
 
 # ─────────────────────────── 主流程 ───────────────────────────
+def _verify_reasons(states: list[dict]) -> list[str]:
+    """读数信封（E2）的 reasons：只判真实仓，伪仓（PSEUDO_REPOS）跳过。
+
+    四个条件任一不满足就产生 reason ⇒ UNVERIFIED（既不判红也不判绿）。
+    真实仓的判据不许放宽：仓不在 / 工作树脏 / 拿不到远端 main / sha≠远端 main。
+    """
+    reasons: list[str] = []
+    for st in states:
+        if st.get("repo") in PSEUDO_REPOS:
+            continue
+        if not st.get("present"):
+            reasons.append(f"{st['repo']}: 仓不在")
+            continue
+        if st.get("dirty"):
+            reasons.append(f"{st['repo']}: 工作树脏")
+        if not st.get("remote_main"):
+            reasons.append(f"{st['repo']}: 拿不到远端 main")
+        elif not st.get("on_remote_main"):
+            reasons.append(
+                f"{st['repo']}: 被测 {st.get('sha')} != 远端 main {(st.get('remote_main') or '')[:7]}"
+            )
+    return reasons
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", action="store_true")
@@ -1564,17 +1593,7 @@ def main(argv=None) -> int:
     measured = sorted({c["repo"] for c in results})
     states = [repo_state(r) for r in measured]
     # 读数信封（E2）：四个条件都满足才算 VERIFIED；否则 UNVERIFIED（既不判红也不判绿）
-    reasons: list[str] = []
-    for st in states:
-        if not st.get("present"):
-            reasons.append(f"{st['repo']}: 仓不在")
-            continue
-        if st.get("dirty"):
-            reasons.append(f"{st['repo']}: 工作树脏")
-        if not st.get("remote_main"):
-            reasons.append(f"{st['repo']}: 拿不到远端 main")
-        elif not st.get("on_remote_main"):
-            reasons.append(f"{st['repo']}: 被测 {st.get('sha')} != 远端 main {(st.get('remote_main') or '')[:7]}")
+    reasons = _verify_reasons(states)
     iso_tag = os.environ.get("HERMES_ISO_RUN", "")
     if not iso_tag:
         reasons.append("未在隔离副本里跑（缺 HERMES_ISO_RUN；用 readiness_isolated.sh）")
