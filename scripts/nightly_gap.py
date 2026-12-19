@@ -363,6 +363,8 @@ def run_verifier(python: str, script: str, out_dir: Path, timeout: int,
     - `--parallel`：MCP 验证器不认，硬传会直接报错退出
     - `--json`：CLI 验证器只有传它才写 matrix.json（不传只写 matrix.md）
     - `--subset` / `--corpus` / `--fidelity`：口径透传，同样按验证器是否认该参数决定
+    - `--real-pandoc`：验证器认就传，关掉 fake pandoc seam（e2e#558：
+      CLI 通道默认 fake pandoc，MCP 通道是真 pandoc，口径必须一致）
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     script_path = REPO / "scripts" / script
@@ -383,6 +385,12 @@ def run_verifier(python: str, script: str, out_dir: Path, timeout: int,
     if opts.get("fidelity") and "--fidelity" in src:
         cmd += ["--fidelity"]
         applied["fidelity"] = True
+    # e2e#558: CLI 通道默认会导出 OMNI_TEST_FAKE_PANDOC=1（fake 模板无正文），
+    # MCP 通道强制 scrub 该变量。两条通道口径必须一致 → CLI 也传 --real-pandoc。
+    # 按能力探测：MCP 验证器不认这个参数，不硬传。
+    if "--real-pandoc" in src:
+        cmd += ["--real-pandoc"]
+        applied["real_pandoc"] = True
 
     t0 = time.time()
     r = subprocess.run(cmd, capture_output=True, text=True,  # noqa: S603
