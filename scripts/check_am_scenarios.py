@@ -100,22 +100,29 @@ POSIX_LAUNCHERS = {
 POSIX utilities the same way). Anything else must be the product CLI."""
 
 
+_BOX_CORNERS = ("╭", "┌")
+"""Top corners that open a rich/typer box: modern rounded (╭) and the legacy
+console style Windows renders (┌). Both mean 'a section starts here'."""
+
+
 def parse_subcommands(help_text: str) -> set[str]:
     """Names listed in a typer `--help` 'Commands' block.
 
-    The section header is the only line that both contains "commands" and the
-    box-drawing corner (╭); matching on the word alone silently drops rows whose
-    help text happens to contain "commands" (e.g. ``mcp — MCP server management
-    commands.``).
+    The section header is the only line that both contains "commands" and a
+    box-drawing top corner (╭, or ┌ on Windows' legacy console); matching on the
+    word alone silently drops rows whose help text happens to contain
+    "commands" (e.g. ``mcp — MCP server management commands.``).
     """
     names: set[str] = set()
     in_cmds = False
     for line in help_text.splitlines():
-        plain = line.replace("│", " ").replace("╭", " ").replace("╰", " ").replace("─", " ")
+        plain = line.replace("│", " ")
+        for ch in _BOX_CORNERS + ("╮", "╰", "┐", "└", "├", "┤", "─"):
+            plain = plain.replace(ch, " ")
         low = plain.lower()
-        if "╭" not in line and in_cmds and line.strip() and not line.lstrip().startswith("│"):
+        if not any(c in line for c in _BOX_CORNERS) and in_cmds and line.strip() and not line.lstrip().startswith("│"):
             in_cmds = False
-        if "╭" in line and "commands" in low:
+        if any(c in line for c in _BOX_CORNERS) and "commands" in low:
             in_cmds = True
             continue
         if not in_cmds:
@@ -196,7 +203,7 @@ def main() -> int:
     reds: list[str] = []
 
     if venv_py is None:
-        result["error"] = f"missing product venv python: {repo / '.venv' / 'bin' / 'python'}"
+        result["error"] = f"missing product venv python: {venv_py or repo / '.venv' / 'bin' / 'python'}"
         print(json.dumps(result, ensure_ascii=False, indent=1))
         return 2
 
@@ -207,7 +214,11 @@ def main() -> int:
     # put the product venv first on PATH — this is the "clean room" part.
     for var in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "PYTHONSTARTUP"):
         env.pop(var, None)
-    env["PATH"] = f"{repo / '.venv' / 'bin'}:{env.get('PATH', '/usr/bin:/bin')}"
+    # The venv's entry points live next to its python (POSIX bin/, Windows
+    # Scripts/), and the separator is os.pathsep (';' on Windows).
+    _py = resolve_bin(repo, "python")
+    bindir = _py.parent if _py is not None else (repo / ".venv" / "bin")
+    env["PATH"] = f"{bindir}{os.pathsep}{env.get('PATH', '/usr/bin:/bin')}"
     env.setdefault("NO_COLOR", "1")
     env.setdefault("PYTHONIOENCODING", "utf-8")
 

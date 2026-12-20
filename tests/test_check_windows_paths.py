@@ -302,3 +302,35 @@ def test_check_scripts_use_isolated_home_helper():
         src = (SCRIPTS / f"{name}.py").read_text(encoding="utf-8")
         assert "apply_isolated_home" in src, name
         assert 'env["HOME"] = ' not in src, f"{name}: HOME still set by hand"
+
+
+# ────── check_am_scenarios.parse_subcommands: both box styles (#567) ──────
+def test_parse_subcommands_accepts_modern_and_legacy_box_corners():
+    mod = _load("check_am_scenarios")
+    modern = """
+╭─ Commands ─────────────────╮
+│ run       Run a scenario.  │
+│ account   Manage account.  │
+╰────────────────────────────╯
+"""
+    legacy = """
+┌─ Commands ─────────────────┐
+│ run       Run a scenario.  │
+└────────────────────────────┘
+"""
+    assert mod.parse_subcommands(modern) == {"run", "account"}
+    assert mod.parse_subcommands(legacy) == {"run"}
+
+
+def test_parse_subcommands_ignores_non_commands_legacy_box():
+    mod = _load("check_am_scenarios")
+    text = """
+┌─ Commands ─────────────────┐
+│ run       Run a scenario.  │
+└────────────────────────────┘
+┌─ Options ──────────────────┐
+│ --help    Show this.       │
+│ version   Show version.    │
+└────────────────────────────┘
+"""
+    assert mod.parse_subcommands(text) == {"run"}
