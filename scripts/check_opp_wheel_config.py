@@ -30,7 +30,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from _venvbin import resolve_bin
+from _venvbin import apply_isolated_home, resolve_bin
 
 HERE = Path(__file__).resolve().parent
 WORKSPACE = Path(
@@ -61,7 +61,7 @@ def _clean_env(home: Path | None = None) -> dict[str, str]:
         if k not in {"PYTHONPATH", "VIRTUAL_ENV", "PYTHONHOME", "OPP_CONFIG_PATH"}
     }
     if home is not None:
-        env["HOME"] = str(home)
+        apply_isolated_home(env, home)
     return env
 
 

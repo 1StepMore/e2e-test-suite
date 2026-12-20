@@ -190,9 +190,11 @@ HARDCODED_VENV_BIN = {
 
 
 def test_check_scripts_wire_shared_resolver():
+    import re
+
     for name, sites in RESOLVER_SITES.items():
         src = (SCRIPTS / f"{name}.py").read_text(encoding="utf-8")
-        assert "from _venvbin import resolve_bin" in src, name
+        assert re.search(r"^from _venvbin import .*\bresolve_bin\b", src, re.M), name
         for site in sites:
             assert site in src, f"{name}: {site!r} not wired"
         assert HARDCODED_VENV_BIN[name] not in src, f"{name}: hardcoded .venv/bin assignment left"
@@ -205,3 +207,98 @@ def test_check_script_module_constants_come_from_resolver(tmp_path, monkeypatch)
     monkeypatch.setattr(_venvbin, "resolve_bin", lambda repo, name: sentinel)
     assert _load("check_ai_enduser_commands").DEFAULT_BIN == sentinel
     assert _load("check_ai_discoverability").AI_PY == sentinel
+
+
+# ────────────── check_* scripts: isolated home env on Windows (#566) ──────────────
+def _load_with_nt_venvbin(module_name: str, monkeypatch):
+    """Load a check_* module while ``_venvbin`` thinks it is on Windows.
+
+    Patch only the ``_venvbin`` module's ``os``: changing the global
+    ``os.name`` would make pathlib build WindowsPath objects on POSIX.
+    """
+    import _venvbin
+
+    monkeypatch.setattr(_venvbin, "os", _FakeOS("nt"))
+    return _load(module_name)
+
+
+def _assert_windows_isolated_home(env: dict, home: Path) -> None:
+    assert env["HOME"] == str(home)
+    assert env["USERPROFILE"] == str(home)
+    assert env["TEMP"] == str(home / "tmp")
+    assert env["TMP"] == str(home / "tmp")
+    assert (home / "tmp").is_dir()
+
+
+def test_apply_isolated_home_posix_only_sets_home(tmp_path, monkeypatch):
+    monkeypatch.setattr(venvbin, "os", _FakeOS("posix"))
+    home = tmp_path / "home"
+    env = {"KEEP": "1"}
+    assert venvbin.apply_isolated_home(env, home) == {
+        "KEEP": "1",
+        "HOME": str(home),
+    }
+    assert not (home / "tmp").exists()
+
+
+def test_apply_isolated_home_accepts_str_and_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(venvbin, "os", _FakeOS("nt"))
+    home = tmp_path / "home"
+    # 两个调用点传的类型不同（str / Path）：签名不逼调用方转换。
+    assert venvbin.apply_isolated_home({}, str(home))["USERPROFILE"] == str(home)
+    assert venvbin.apply_isolated_home({}, home)["USERPROFILE"] == str(home)
+
+
+def test_am_partial_artifact_isolated_home_on_windows(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    mod = _load_with_nt_venvbin("check_am_partial_artifact", monkeypatch)
+    captured: dict = {}
+
+    def fake_run(argv, **kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(mod.subprocess, "run", fake_run)
+    home = tmp_path / "home"
+    home.mkdir()
+
+    mod._run_demo(tmp_path / "python", tmp_path, "text_with_cover", home, timeout=5)
+    _assert_windows_isolated_home(captured["env"], home)
+
+
+def test_ai_enduser_commands_isolated_home_on_windows(tmp_path, monkeypatch):
+    mod = _load_with_nt_venvbin("check_ai_enduser_commands", monkeypatch)
+    work_root = tmp_path / "work"
+
+    _proj, env, _logs, err = mod.prepare_project(
+        tmp_path / "autoinfo", [], {}, 5, work_root
+    )
+    assert err is None
+    _assert_windows_isolated_home(env, work_root / "home")
+
+
+def test_ai_upgrade_sentinel_isolated_home_on_windows(tmp_path, monkeypatch):
+    mod = _load_with_nt_venvbin("check_ai_upgrade_sentinel", monkeypatch)
+    home = tmp_path / "home"
+
+    _assert_windows_isolated_home(mod._clean_env(home=home), home)
+
+
+def test_opp_wheel_config_isolated_home_on_windows(tmp_path, monkeypatch):
+    mod = _load_with_nt_venvbin("check_opp_wheel_config", monkeypatch)
+    home = tmp_path / "home"
+
+    _assert_windows_isolated_home(mod._clean_env(home=home), home)
+
+
+def test_check_scripts_use_isolated_home_helper():
+    for name in (
+        "check_am_partial_artifact",
+        "check_ai_enduser_commands",
+        "check_ai_upgrade_sentinel",
+        "check_opp_wheel_config",
+    ):
+        src = (SCRIPTS / f"{name}.py").read_text(encoding="utf-8")
+        assert "apply_isolated_home" in src, name
+        assert 'env["HOME"] = ' not in src, f"{name}: HOME still set by hand"

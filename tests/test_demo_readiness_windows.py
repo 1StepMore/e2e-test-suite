@@ -129,3 +129,44 @@ def test_run_cmd_isolated_env_on_windows_sets_userprofile_and_temp(tmp_path, mon
     assert env["TMP"] == str(home / "tmp")
     # 「零凭据」语义不变：任何 *_API_KEY 都不许进隔离环境
     assert not [k for k in env if k.endswith("_API_KEY")]
+
+
+# ──────────────────── opp-L2 output-unwritable fixture (#568) ────────────────────
+def test_opp_unwritable_dir_posix_keeps_proc_nope(monkeypatch):
+    monkeypatch.setattr(
+        demo_readiness, "os", SimpleNamespace(name="posix", environ=os.environ)
+    )
+    assert demo_readiness._opp_unwritable_dir() == "/proc/nope"
+
+
+def test_opp_unwritable_dir_windows_uses_existing_file(tmp_path, monkeypatch):
+    probe = tmp_path / "with_lists.docx"
+    probe.write_text("x", encoding="utf-8")
+    monkeypatch.setattr(demo_readiness, "_opp_probe_input", lambda: probe)
+    monkeypatch.setattr(
+        demo_readiness, "os", SimpleNamespace(name="nt", environ=os.environ)
+    )
+
+    # Windows 没有 /proc：用一个已存在的普通文件，OPP mkdir 必抛 FileExistsError。
+    assert demo_readiness._opp_unwritable_dir() == str(probe)
+
+
+def test_opp_l2_output_unwritable_argv_is_cross_platform(tmp_path, monkeypatch):
+    probe = tmp_path / "with_lists.docx"
+    probe.write_text("x", encoding="utf-8")
+    monkeypatch.setattr(demo_readiness, "_opp_probe_input", lambda: probe)
+    monkeypatch.setattr(demo_readiness, "PROJ", tmp_path)
+    monkeypatch.setattr(
+        demo_readiness, "os", SimpleNamespace(name="nt", environ=os.environ)
+    )
+
+    cell = next(c for c in demo_readiness.cells() if c.id == "opp-L2")
+    assertion = next(a for a in cell.asserts if a.label == "output-unwritable")
+    argv = assertion.spec["argv"]
+
+    assert "/proc/nope" not in argv
+    assert str(probe) in argv
+    # 断言语义没动：仍要求 rc=1 + code + 无 traceback。
+    assert assertion.spec["expect_rc"] == 1
+    assert assertion.spec["must_contain"] == r"OPP_OUTPUT_UNWRITABLE"
+    assert "Traceback" in assertion.spec["must_not_contain"]
