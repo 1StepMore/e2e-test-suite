@@ -381,3 +381,30 @@ def test_parse_subcommands_ignores_non_commands_legacy_box():
 └────────────────────────────┘
 """
     assert mod.parse_subcommands(text) == {"run"}
+
+
+# ────────── check_ai_upgrade_sentinel: fresh-venv entry points (#573) ──────────
+def test_ai_upgrade_sentinel_venv_entrypoints_posix(tmp_path):
+    mod = _load("check_ai_upgrade_sentinel")
+    venv = tmp_path / "venv"
+    assert mod._venv_entrypoints(venv, nt=False) == (
+        venv / "bin" / "python",
+        venv / "bin" / "autoinfo",
+    )
+
+
+def test_ai_upgrade_sentinel_venv_entrypoints_windows(tmp_path):
+    mod = _load("check_ai_upgrade_sentinel")
+    venv = tmp_path / "venv"
+    assert mod._venv_entrypoints(venv, nt=True) == (
+        venv / "Scripts" / "python.exe",
+        venv / "Scripts" / "autoinfo.exe",
+    )
+
+
+def test_ai_upgrade_sentinel_venv_entrypoints_default_follows_host(tmp_path):
+    mod = _load("check_ai_upgrade_sentinel")
+    venv = tmp_path / "venv"
+    assert mod._venv_entrypoints(venv) == mod._venv_entrypoints(
+        venv, nt=(os.name == "nt")
+    )

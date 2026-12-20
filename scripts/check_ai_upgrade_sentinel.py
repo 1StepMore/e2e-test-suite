@@ -65,6 +65,20 @@ def _run(argv: list[str], cwd: Path, env: dict[str, str] | None = None, timeout:
         return {"rc": 124, "out": "TIMEOUT"}
 
 
+def _venv_entrypoints(venv: Path, nt: bool | None = None) -> tuple[Path, Path]:
+    """Resolve ``(python, autoinfo)`` inside a freshly created venv.
+
+    ``uv venv`` follows the host layout: POSIX puts executables in ``bin/``,
+    Windows in ``Scripts/`` with an ``.exe`` suffix. The POSIX result is
+    exactly the historical ``venv/bin/python`` / ``venv/bin/autoinfo``.
+    """
+    if nt is None:
+        nt = os.name == "nt"
+    if nt:
+        return venv / "Scripts" / "python.exe", venv / "Scripts" / "autoinfo.exe"
+    return venv / "bin" / "python", venv / "bin" / "autoinfo"
+
+
 def _clean_env(home: Path | None = None) -> dict[str, str]:
     env = {
         k: v
@@ -157,8 +171,7 @@ def main() -> int:
     if venv.exists():
         shutil.rmtree(venv)
     _run([uv, "venv", str(venv)], out_dir, timeout=300)
-    vpy = venv / "bin" / "python"
-    vbin = venv / "bin" / "autoinfo"
+    vpy, vbin = _venv_entrypoints(venv)
     inst_old = _run([uv, "pip", "install", "--python", str(vpy), str(old_w[0])], out_dir, timeout=900)
     detail["install_old_rc"] = inst_old["rc"]
     home = out_dir / "home"
