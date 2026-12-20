@@ -47,10 +47,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
+from _venvbin import resolve_bin
 
 WORKSPACE = Path(__file__).resolve().parents[2]          # …/01-Projects
 DEFAULT_AI = WORKSPACE / "AutoInfo"
-DEFAULT_BIN = DEFAULT_AI / ".venv" / "bin" / "autoinfo"
+DEFAULT_BIN = resolve_bin(DEFAULT_AI, "autoinfo")
 DEFAULT_SPEC = "docs/dev/specs/end-user-matrix.yaml"
 DEFAULT_MAP = "docs/dev/specs/end-user-commands.yaml"
 
@@ -175,7 +176,7 @@ def prepare_project(bin_path: Path, setup: list[list[str]], env: dict, timeout: 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--autoinfo-repo", default=str(DEFAULT_AI))
-    ap.add_argument("--autoinfo-bin", default=str(DEFAULT_BIN))
+    ap.add_argument("--autoinfo-bin", default=None)
     ap.add_argument("--spec", default=DEFAULT_SPEC, help="path relative to --autoinfo-repo")
     ap.add_argument("--map", dest="map_path", default=DEFAULT_MAP, help="path relative to --autoinfo-repo")
     ap.add_argument("--out-dir", default=None)
@@ -186,7 +187,7 @@ def main() -> int:
     args = ap.parse_args()
 
     ai_repo = Path(args.autoinfo_repo)
-    bin_path = Path(args.autoinfo_bin)
+    bin_path = Path(args.autoinfo_bin) if args.autoinfo_bin else DEFAULT_BIN
     spec_path = ai_repo / args.spec
     map_path = ai_repo / args.map_path
     out_dir = Path(args.out_dir) if args.out_dir else Path(tempfile.mkdtemp(prefix="ai-l3-"))
@@ -203,8 +204,8 @@ def main() -> int:
             result["error"] = f"missing input: {p}"
             print(json.dumps(result, ensure_ascii=False, indent=1))
             return 2
-    if not bin_path.exists():
-        result["error"] = f"missing autoinfo binary: {bin_path}"
+    if bin_path is None or not bin_path.exists():
+        result["error"] = f"missing autoinfo binary: {bin_path or DEFAULT_AI / '.venv' / 'bin' / 'autoinfo'}"
         print(json.dumps(result, ensure_ascii=False, indent=1))
         return 2
 

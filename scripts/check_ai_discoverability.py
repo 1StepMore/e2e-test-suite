@@ -28,13 +28,15 @@ import sys
 import tempfile
 from pathlib import Path
 
+from _venvbin import resolve_bin
+
 HERE = Path(__file__).resolve().parent
 WS = Path(
     os.environ.get("E2E_WORKSPACE")
     or Path(os.environ.get("HERMES_WORKSPACE", "/mnt/d/Hermes-Workspace")) / "01-Projects"
 )
 AI = WS / "AutoInfo"
-AI_PY = AI / ".venv" / "bin" / "python"
+AI_PY = resolve_bin(AI, "python")
 
 TREE = r"""
 import json
@@ -66,6 +68,8 @@ def _tools() -> list[str]:
     spec.loader.exec_module(mod)
     import yaml
 
+    if mod.DEFAULT_BIN is None:
+        raise RuntimeError(f"missing autoinfo binary under {AI}")
     cmap = yaml.safe_load((AI / mod.DEFAULT_MAP).read_text(encoding="utf-8"))
     setup = ((cmap.get("harness") or {}).get("setup")) or []
     work = Path(tempfile.mkdtemp(prefix="ai-discover-"))
@@ -117,8 +121,9 @@ def main(argv=None) -> int:
     out_dir = Path(args.out_dir) if args.out_dir else Path(tempfile.mkdtemp(prefix="ai-discover-"))
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    if not AI_PY.exists():
-        print(json.dumps({"schema": "ai-discoverability/v1", "error": f"missing {AI_PY}"}), file=sys.stderr)
+    if AI_PY is None:
+        print(json.dumps({"schema": "ai-discoverability/v1",
+                          "error": f"missing {AI / '.venv' / 'bin' / 'python'}"}), file=sys.stderr)
         return 2
     try:
         leaves = _leaves()

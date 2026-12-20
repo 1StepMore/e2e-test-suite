@@ -33,6 +33,7 @@ import urllib.request
 from pathlib import Path
 
 import yaml
+from _venvbin import resolve_bin
 
 WORKSPACE = Path(__file__).resolve().parents[2]
 DEFAULT_AI = WORKSPACE / "AutoInfo"
@@ -134,13 +135,13 @@ def main() -> int:
     args = ap.parse_args()
 
     repo = Path(args.autoinfo_repo)
-    venv_py = repo / ".venv" / "bin" / "python"
+    venv_py = resolve_bin(repo, "python")
     out_dir = Path(args.out_dir) if args.out_dir else Path(tempfile.mkdtemp(prefix="ai-l4-"))
     out_dir.mkdir(parents=True, exist_ok=True)
     result = {"schema": "ai-artifacts/v1", "repo": str(repo), "cells": {}, "red": []}
 
-    if not venv_py.exists():
-        result["error"] = f"missing product venv python: {venv_py}"
+    if venv_py is None:
+        result["error"] = f"missing product venv python: {repo / '.venv' / 'bin' / 'python'}"
         print(json.dumps(result, ensure_ascii=False, indent=1))
         return 127
     configured, why = llm_configured(repo)
