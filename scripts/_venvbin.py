@@ -39,3 +39,22 @@ def resolve_bin(repo: Path, name: str) -> Path | None:
         if path.is_file() and os.access(path, os.X_OK):
             return path
     return None
+
+
+def apply_isolated_home(env: dict[str, str], home: str | Path) -> dict[str, str]:
+    """Point a child-process env at an isolated home directory.
+
+    Windows' Python resolves ``Path.home()`` / ``expanduser("~")`` from
+    USERPROFILE (HOME is ignored), and writes temp files under TEMP/TMP.
+    Setting HOME alone therefore lets the child escape the isolated home and
+    write into the ancestor's real profile (am-L5 lost its DEMO.md marker
+    this way). On POSIX only HOME is touched, so the readout is unchanged.
+    """
+    env["HOME"] = str(home)
+    if os.name == "nt":
+        env["USERPROFILE"] = str(home)
+        tmp = Path(home) / "tmp"
+        tmp.mkdir(parents=True, exist_ok=True)
+        env["TEMP"] = str(tmp)
+        env["TMP"] = str(tmp)
+    return env

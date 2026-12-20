@@ -30,6 +30,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from _venvbin import apply_isolated_home
+
 HERE = Path(__file__).resolve().parent
 WORKSPACE = Path(os.environ.get("E2E_WORKSPACE", "/mnt/d/Hermes-Workspace/01-Projects"))
 
@@ -67,7 +69,7 @@ def _clean_env(home: Path | None = None) -> dict[str, str]:
         if k not in {"PYTHONPATH", "VIRTUAL_ENV", "PYTHONHOME"}
     }
     if home is not None:
-        env["HOME"] = str(home)
+        apply_isolated_home(env, home)
     return env
 
 

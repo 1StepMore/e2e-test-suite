@@ -144,6 +144,19 @@ def _opp_probe_input() -> Path:
     return repo_path("Omni_Pre_Processor") / "batch_test" / "phase0_office" / "with_lists.docx"
 
 
+def _opp_unwritable_dir() -> str:
+    """``--output-dir`` 的跨平台「必然不可写」假设。
+
+    POSIX 用 ``/proc/nope``：/proc 是 procfs，建不了子目录。Windows 上没有
+    /proc（会被当成可建的 ``C:\\proc\\nope``），所以改用一个**已存在的普通文件**：
+    OPP 的 _prepare_output_dir 对它 mkdir 抛 FileExistsError ⇒
+    OPP_OUTPUT_UNWRITABLE + rc=1（断言语义不变）。
+    """
+    if os.name == "nt":
+        return str(_opp_probe_input())
+    return "/proc/nope"
+
+
 def _orf_probe_dir() -> Path:
     """ORF 错误码分支用的干净工作目录（带一份合法输入）。
 
@@ -1178,7 +1191,7 @@ def cells() -> list[Cell]:
                     {
                         "argv": [
                             opp_bin, str(_opp_probe_input()), "--target-format", "md",
-                            "--output-dir", "/proc/nope", "--json",
+                            "--output-dir", _opp_unwritable_dir(), "--json",
                         ],
                         "cwd": _neutral_cwd(),
                         "expect_rc": 1,

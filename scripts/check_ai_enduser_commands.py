@@ -47,7 +47,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
-from _venvbin import resolve_bin
+from _venvbin import apply_isolated_home, resolve_bin
 
 WORKSPACE = Path(__file__).resolve().parents[2]          # …/01-Projects
 DEFAULT_AI = WORKSPACE / "AutoInfo"
@@ -161,7 +161,7 @@ def prepare_project(bin_path: Path, setup: list[list[str]], env: dict, timeout: 
     home.mkdir(parents=True, exist_ok=True)
     proj.mkdir(parents=True, exist_ok=True)
     env = dict(env)
-    env["HOME"] = str(home)
+    apply_isolated_home(env, home)
     env.pop("AUTOINFO_CONFIG_DIR", None)
     logs = []
     for argv in setup:

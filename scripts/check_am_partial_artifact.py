@@ -30,7 +30,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from _venvbin import resolve_bin
+from _venvbin import apply_isolated_home, resolve_bin
 
 HERE = Path(__file__).resolve().parent
 WORKSPACE = Path(
@@ -60,7 +60,7 @@ def _run_demo(py: Path, repo: Path, mode: str, home: Path, timeout: int = 420) -
         for k, v in os.environ.items()
         if k not in {"PYTHONPATH", "VIRTUAL_ENV", "PYTHONHOME"}
     }
-    env["HOME"] = str(home)
+    apply_isolated_home(env, home)
     argv = [str(py), "-m", "automedia", "demo", "--mode", mode]
     try:
         r = subprocess.run(
