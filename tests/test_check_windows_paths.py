@@ -10,6 +10,7 @@ stay byte-identical, so both branches are pinned here.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import sys
 from pathlib import Path
@@ -61,6 +62,52 @@ def test_workspace_default_unchanged_without_env(monkeypatch):
     monkeypatch.delenv("HERMES_WORKSPACE", raising=False)
     mod = _load("check_ol_translate")
     assert mod.WORKSPACE == Path("/mnt/d/Hermes-Workspace/01-Projects")
+
+
+def test_ai_upgrade_sentinel_workspace_derives_from_hermes_workspace(tmp_path, monkeypatch):
+    monkeypatch.delenv("E2E_WORKSPACE", raising=False)
+    monkeypatch.setenv("HERMES_WORKSPACE", str(tmp_path))
+    mod = _load("check_ai_upgrade_sentinel")
+    assert mod.WORKSPACE == tmp_path / "01-Projects"
+
+
+def test_ai_upgrade_sentinel_e2e_workspace_wins_over_hermes(tmp_path, monkeypatch):
+    monkeypatch.setenv("HERMES_WORKSPACE", str(tmp_path / "hermes"))
+    monkeypatch.setenv("E2E_WORKSPACE", str(tmp_path / "explicit"))
+    mod = _load("check_ai_upgrade_sentinel")
+    assert mod.WORKSPACE == tmp_path / "explicit"
+
+
+def test_ai_upgrade_sentinel_missing_names_repo_and_uv_separately(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setenv("E2E_WORKSPACE", str(tmp_path / "empty-ws"))
+    mod = _load("check_ai_upgrade_sentinel")
+    monkeypatch.setattr(mod.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(sys, "argv", ["check_ai_upgrade_sentinel.py", "--json"])
+
+    assert mod.main() == 127
+    payload = json.loads(capsys.readouterr().out)
+    assert payload == {
+        "ok": False,
+        "missing": ["AutoInfo repo", "uv"],
+        "workspace": str(tmp_path / "empty-ws"),
+    }
+
+
+def test_ai_upgrade_sentinel_missing_uv_only(tmp_path, monkeypatch, capsys):
+    ws = tmp_path / "ws"
+    repo = ws / "AutoInfo"
+    repo.mkdir(parents=True)
+    (repo / "pyproject.toml").write_text("", encoding="utf-8")
+    monkeypatch.setenv("E2E_WORKSPACE", str(ws))
+    mod = _load("check_ai_upgrade_sentinel")
+    monkeypatch.setattr(mod.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(sys, "argv", ["check_ai_upgrade_sentinel.py", "--json"])
+
+    assert mod.main() == 127
+    payload = json.loads(capsys.readouterr().out)
+    assert payload == {"ok": False, "missing": ["uv"], "workspace": str(ws)}
 
 
 # ─────────────────────── resolve_bin: POSIX ───────────────────────
