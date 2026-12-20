@@ -111,3 +111,97 @@ def test_windows_candidate_order(tmp_path, monkeypatch):
     third.write_text("", encoding="utf-8")
     third.chmod(0o755)
     assert venvbin.resolve_bin(repo, "opp") == third
+
+
+# ───────────────── demo_readiness.run_cmd: Windows system env (#563) ─────────────────
+def _load_demo_readiness():
+    path = SCRIPTS / "demo_readiness.py"
+    spec = importlib.util.spec_from_file_location("_t_demo_readiness", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    assert spec.loader is not None
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_run_cmd_isolated_env_on_windows_keeps_system_vars(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    dr = _load_demo_readiness()
+    captured: dict = {}
+
+    def fake_run(argv, **kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(dr.subprocess, "run", fake_run)
+    monkeypatch.setattr(dr.tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setenv("SystemRoot", r"C:\Windows")
+    monkeypatch.setenv("COMSPEC", r"C:\Windows\system32\cmd.exe")
+    monkeypatch.setenv("SOME_API_KEY", "must-not-leak")
+    monkeypatch.setattr(dr, "os", SimpleNamespace(name="nt", environ=os.environ))
+
+    r = dr.run_cmd([str(tmp_path / "ol.exe"), "doctor"], tmp_path, 5, env_isolate=True)
+    assert r["rc"] == 0
+    env = captured["env"]
+    # WinError 10106 的根因：缺 SystemRoot/windir 时子进程 import asyncio 就崩
+    assert env["SystemRoot"] == r"C:\Windows"
+    assert env["COMSPEC"] == r"C:\Windows\system32\cmd.exe"
+    # 隔离语义不变：本机 *_API_KEY 仍不许漏进来
+    assert "SOME_API_KEY" not in env
+
+
+def test_run_cmd_isolated_env_on_posix_ignores_windows_system_vars(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    dr = _load_demo_readiness()
+    captured: dict = {}
+
+    def fake_run(argv, **kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(dr.subprocess, "run", fake_run)
+    monkeypatch.setattr(dr.tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setenv("SystemRoot", r"C:\Windows")
+    monkeypatch.setattr(dr, "os", SimpleNamespace(name="posix", environ=os.environ))
+
+    dr.run_cmd(["ol", "doctor"], tmp_path, 5, env_isolate=True)
+    assert "SystemRoot" not in captured["env"]
+
+
+# ─────────────────── check_* scripts: shared resolver wiring (#564) ───────────────────
+RESOLVER_SITES = {
+    "check_ai_artifacts": ['venv_py = resolve_bin(repo, "python")'],
+    "check_am_scenarios": [
+        'venv_py = resolve_bin(repo, "python")',
+        'bin_path = resolve_bin(repo, "automedia")',
+    ],
+    "check_ai_enduser_commands": ['DEFAULT_BIN = resolve_bin(DEFAULT_AI, "autoinfo")'],
+    "check_ai_discoverability": ['AI_PY = resolve_bin(AI, "python")'],
+}
+
+HARDCODED_VENV_BIN = {
+    "check_ai_artifacts": 'venv_py = repo / ".venv" / "bin" / "python"',
+    "check_am_scenarios": 'venv_py = repo / ".venv" / "bin" / "python"',
+    "check_ai_enduser_commands": 'DEFAULT_BIN = DEFAULT_AI / ".venv" / "bin" / "autoinfo"',
+    "check_ai_discoverability": 'AI_PY = AI / ".venv" / "bin" / "python"',
+}
+
+
+def test_check_scripts_wire_shared_resolver():
+    for name, sites in RESOLVER_SITES.items():
+        src = (SCRIPTS / f"{name}.py").read_text(encoding="utf-8")
+        assert "from _venvbin import resolve_bin" in src, name
+        for site in sites:
+            assert site in src, f"{name}: {site!r} not wired"
+        assert HARDCODED_VENV_BIN[name] not in src, f"{name}: hardcoded .venv/bin assignment left"
+
+
+def test_check_script_module_constants_come_from_resolver(tmp_path, monkeypatch):
+    import _venvbin  # the name the check_* scripts actually import from
+
+    sentinel = tmp_path / "Scripts" / "entry.exe"
+    monkeypatch.setattr(_venvbin, "resolve_bin", lambda repo, name: sentinel)
+    assert _load("check_ai_enduser_commands").DEFAULT_BIN == sentinel
+    assert _load("check_ai_discoverability").AI_PY == sentinel

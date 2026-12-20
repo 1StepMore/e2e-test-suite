@@ -308,6 +308,26 @@ def run_cmd(
             env["USERPROFILE"] = str(home)
             env["TEMP"] = str(tmp)
             env["TMP"] = str(tmp)
+            # 系统变量必须继承，否则子进程连 import asyncio 都会失败：
+            # _overlapped 的 WSAStartup 缺 SystemRoot/windir 时抛
+            # OSError [WinError 10106]（Winsock 初始化失败）。
+            # 仍然只放白名单 + 这些系统变量，绝不整份 copy os.environ
+            # （隔离目的=不量到本机的 *_API_KEY）。
+            for var in (
+                "SystemRoot",
+                "windir",
+                "SystemDrive",
+                "COMSPEC",
+                "PATHEXT",
+                "PROCESSOR_ARCHITECTURE",
+                "NUMBER_OF_PROCESSORS",
+                "PROGRAMDATA",
+                "APPDATA",
+                "LOCALAPPDATA",
+                "OS",
+            ):
+                if var in os.environ:
+                    env[var] = os.environ[var]
     else:
         env = dict(os.environ)
     for k in env_unset or []:
