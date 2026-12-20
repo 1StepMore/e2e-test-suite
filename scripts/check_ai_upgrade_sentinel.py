@@ -33,7 +33,10 @@ from pathlib import Path
 from _venvbin import apply_isolated_home
 
 HERE = Path(__file__).resolve().parent
-WORKSPACE = Path(os.environ.get("E2E_WORKSPACE", "/mnt/d/Hermes-Workspace/01-Projects"))
+WORKSPACE = Path(
+    os.environ.get("E2E_WORKSPACE")
+    or Path(os.environ.get("HERMES_WORKSPACE", "/mnt/d/Hermes-Workspace")) / "01-Projects"
+)
 
 SENTINEL = [
     ["--help"],
@@ -99,8 +102,18 @@ def main() -> int:
 
     repo = _repo(args.repo)
     uv = shutil.which("uv")
-    if repo is None or not uv:
-        print(json.dumps({"ok": False, "missing": "AutoInfo repo or uv"}, ensure_ascii=False))
+    missing = []
+    if repo is None:
+        missing.append("AutoInfo repo")
+    if not uv:
+        missing.append("uv")
+    if missing:
+        print(
+            json.dumps(
+                {"ok": False, "missing": missing, "workspace": str(WORKSPACE)},
+                ensure_ascii=False,
+            )
+        )
         return 127
 
     out_dir = Path(args.out_dir) if args.out_dir else Path(tempfile.mkdtemp(prefix="ai-l6-"))
