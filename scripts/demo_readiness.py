@@ -231,18 +231,49 @@ def repo_state(repo: str) -> dict:
         "remote_main": remote_main,
         "on_remote_main": bool(remote_main) and head == remote_main,
         # 本地协作产物不算脏：dispatch_fix.sh 用 flock 打开的标记文件；
-        # .venv 是隔离跑法（readiness_isolated.sh）软链进来的，不算脏
+        # .venv/.venv_win/.venv_ol 是隔离跑法或各平台解释器装进来的，不算脏
         "dirty": bool(
-            g("status", "--porcelain", "--", ".", ":(exclude).coding-agent.lock", ":(exclude).venv")
+            g(
+                "status",
+                "--porcelain",
+                "--",
+                ".",
+                ":(exclude).coding-agent.lock",
+                ":(exclude).venv",
+                ":(exclude).venv_win",
+                ":(exclude).venv_ol",
+            )
         ),
     }
 
 
+def _win_bin_candidates(repo: str, name: str) -> list[Path]:
+    """Windows venv 布局的候选：仓内 .venv_win 优先，其次 e2e 的 .venv_win。
+
+    e2e 的 .venv_win 是 setup_dev.ps1 建的，成员包（ol/opp/orf）装在里面；
+    Windows venv 的入口在 Scripts/ 下，且多数 CLI 带 .exe 后缀。
+    """
+    scripts = repo_path(repo) / ".venv_win" / "Scripts"
+    e2e_scripts = repo_path("e2e-test-suite") / ".venv_win" / "Scripts"
+    return [scripts / f"{name}.exe", scripts / name, e2e_scripts / f"{name}.exe"]
+
+
+def _first_existing(cands: list[Path]) -> Path:
+    for p in cands:
+        if p.exists():
+            return p
+    return cands[0]  # 都不在：返回第一候选，报错 detail 才显示实际找过的路径
+
+
 def bin_of(repo: str, name: str) -> Path:
+    if os.name == "nt":
+        return _first_existing(_win_bin_candidates(repo, name))
     return repo_path(repo) / ".venv" / "bin" / name
 
 
 def py_of(repo: str) -> Path:
+    if os.name == "nt":
+        return _first_existing(_win_bin_candidates(repo, "python"))
     return repo_path(repo) / ".venv" / "bin" / "python"
 
 
@@ -269,6 +300,14 @@ def run_cmd(
             "TERM": "dumb",
             "LANG": os.environ.get("LANG", "C.UTF-8"),
         }
+        if os.name == "nt":
+            # Windows 的 Python 读 USERPROFILE 而不是 HOME；TEMP/TMP 也指到
+            # 隔离 home 下，否则临时文件/缓存会写回真实用户目录。
+            tmp = home / "tmp"
+            tmp.mkdir(parents=True, exist_ok=True)
+            env["USERPROFILE"] = str(home)
+            env["TEMP"] = str(tmp)
+            env["TMP"] = str(tmp)
     else:
         env = dict(os.environ)
     for k in env_unset or []:
