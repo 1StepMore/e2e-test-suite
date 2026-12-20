@@ -30,8 +30,13 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from _venvbin import resolve_bin
+
 HERE = Path(__file__).resolve().parent
-WORKSPACE = Path(os.environ.get("E2E_WORKSPACE", "/mnt/d/Hermes-Workspace/01-Projects"))
+WORKSPACE = Path(
+    os.environ.get("E2E_WORKSPACE")
+    or Path(os.environ.get("HERMES_WORKSPACE", "/mnt/d/Hermes-Workspace")) / "01-Projects"
+)
 
 
 def _repo(explicit: str) -> Path | None:
@@ -46,11 +51,7 @@ def _repo(explicit: str) -> Path | None:
 
 
 def _venv_python(repo: Path) -> Path | None:
-    for rel in (".venv/bin/python", "venv/bin/python"):
-        p = repo / rel
-        if p.is_file():
-            return p
-    return None
+    return resolve_bin(repo, "python")
 
 
 def _clean_env(home: Path | None = None) -> dict[str, str]:

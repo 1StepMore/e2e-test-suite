@@ -34,12 +34,17 @@ import sys
 import tempfile
 from pathlib import Path
 
+from _venvbin import resolve_bin
+
 HERE = Path(__file__).resolve().parent
 DEFAULT_FIXTURE = HERE.parent / "fixtures" / "ol" / "l3-sample.md"
 # 翻译要真调 LLM：用夹具配置（只保留本机真有 key 的模型、每池至少两档），
 # 免得这一格的读数取决于调用者 shell 里恰好 export 了哪些 *_API_KEY。
 DEFAULT_CONFIG = HERE.parent / "fixtures" / "ol" / "l3-config.yaml"
-WORKSPACE = Path(os.environ.get("E2E_WORKSPACE", "/mnt/d/Hermes-Workspace/01-Projects"))
+WORKSPACE = Path(
+    os.environ.get("E2E_WORKSPACE")
+    or Path(os.environ.get("HERMES_WORKSPACE", "/mnt/d/Hermes-Workspace")) / "01-Projects"
+)
 CJK = re.compile(r"[\u4e00-\u9fff]")
 
 
@@ -55,11 +60,7 @@ def _repo(explicit: str) -> Path | None:
 
 
 def _bin(repo: Path) -> Path | None:
-    for rel in (".venv/bin/ol", "venv/bin/ol", "bin/ol"):
-        p = repo / rel
-        if p.is_file() and os.access(p, os.X_OK):
-            return p
-    return None
+    return resolve_bin(repo, "ol")
 
 
 def _headings(text: str) -> int:
