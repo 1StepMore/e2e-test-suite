@@ -29,7 +29,10 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-WS = Path(os.environ.get("E2E_WORKSPACE", "/mnt/d/Hermes-Workspace/01-Projects"))
+WS = Path(
+    os.environ.get("E2E_WORKSPACE")
+    or Path(os.environ.get("HERMES_WORKSPACE", "/mnt/d/Hermes-Workspace")) / "01-Projects"
+)
 AI = WS / "AutoInfo"
 AI_PY = AI / ".venv" / "bin" / "python"
 

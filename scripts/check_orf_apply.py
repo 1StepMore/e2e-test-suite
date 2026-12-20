@@ -34,7 +34,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-WORKSPACE = Path(os.environ.get("E2E_WORKSPACE", "/mnt/d/Hermes-Workspace/01-Projects"))
+from _venvbin import resolve_bin
+
+WORKSPACE = Path(
+    os.environ.get("E2E_WORKSPACE")
+    or Path(os.environ.get("HERMES_WORKSPACE", "/mnt/d/Hermes-Workspace")) / "01-Projects"
+)
 
 MD = """# Demo Note
 
@@ -72,23 +77,15 @@ def _repo(explicit: str) -> Path | None:
     return None
 
 
-def _exe(repo: Path, *rels: str) -> Path | None:
-    for rel in rels:
-        p = repo / rel
-        if p.is_file() and os.access(p, os.X_OK):
-            return p
-    return None
-
-
 def run(repo_arg: str, out_dir: Path, timeout: float) -> dict:
     repo = _repo(repo_arg)
     result: dict = {"schema": "orf-apply/v1", "repo": str(repo) if repo else None, "checks": {}, "red": []}
     if repo is None:
         return {**result, "env": f"ORF repo not found under {WORKSPACE}", "code": 127}
-    binary = _exe(repo, ".venv/bin/orf", "venv/bin/orf", "bin/orf")
+    binary = resolve_bin(repo, "orf")
     if binary is None:
         return {**result, "env": f"{repo} has no .venv/bin/orf", "code": 127}
-    py = _exe(repo, ".venv/bin/python", "venv/bin/python")
+    py = resolve_bin(repo, "python")
     if py is None:
         return {**result, "env": f"{repo} has no .venv/bin/python", "code": 127}
 

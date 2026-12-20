@@ -35,8 +35,13 @@ import sys
 import tempfile
 from pathlib import Path
 
+from _venvbin import resolve_bin
+
 HERE = Path(__file__).resolve().parent
-WORKSPACE = Path(os.environ.get("E2E_WORKSPACE", "/mnt/d/Hermes-Workspace/01-Projects"))
+WORKSPACE = Path(
+    os.environ.get("E2E_WORKSPACE")
+    or Path(os.environ.get("HERMES_WORKSPACE", "/mnt/d/Hermes-Workspace")) / "01-Projects"
+)
 
 HEADING = "Demo Note"
 CODE = "verbatim_code"
@@ -74,19 +79,11 @@ def _repo(explicit: str) -> Path | None:
 
 
 def _bin(repo: Path) -> Path | None:
-    for rel in (".venv/bin/opp", "venv/bin/opp", "bin/opp"):
-        p = repo / rel
-        if p.is_file() and os.access(p, os.X_OK):
-            return p
-    return None
+    return resolve_bin(repo, "opp")
 
 
 def _py(repo: Path) -> Path | None:
-    for rel in (".venv/bin/python", "venv/bin/python"):
-        p = repo / rel
-        if p.is_file() and os.access(p, os.X_OK):
-            return p
-    return None
+    return resolve_bin(repo, "python")
 
 
 def _table_rows(text: str) -> list[str]:

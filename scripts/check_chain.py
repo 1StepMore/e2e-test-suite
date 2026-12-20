@@ -29,7 +29,12 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-WORKSPACE = Path(os.environ.get("E2E_WORKSPACE", "/mnt/d/Hermes-Workspace/01-Projects"))
+from _venvbin import resolve_bin
+
+WORKSPACE = Path(
+    os.environ.get("E2E_WORKSPACE")
+    or Path(os.environ.get("HERMES_WORKSPACE", "/mnt/d/Hermes-Workspace")) / "01-Projects"
+)
 
 HEADING = "Demo Note"
 CODE = "verbatim_code"
@@ -81,12 +86,12 @@ def _tools():
         repo = WORKSPACE / name
         if not (repo / "pyproject.toml").is_file():
             return None, f"repo not found: {repo}"
-        exe = repo / ".venv" / "bin" / key
-        py = repo / ".venv" / "bin" / "python"
-        if not exe.is_file():
-            return None, f"{exe} missing"
-        if not py.is_file():
-            return None, f"{py} missing"
+        exe = resolve_bin(repo, key)
+        py = resolve_bin(repo, "python")
+        if exe is None:
+            return None, f"{repo / '.venv' / 'bin' / key} missing"
+        if py is None:
+            return None, f"{repo / '.venv' / 'bin' / 'python'} missing"
         out[key] = {"repo": repo, "bin": exe, "py": py}
     return out, None
 
