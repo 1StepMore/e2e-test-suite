@@ -143,6 +143,24 @@ def _docx_facts(py: Path, docx: Path, timeout: float) -> dict:
     return _payload(p.stdout)
 
 
+_LANG_TAG = re.compile(r"^\[[A-Za-z-]+\]\s+")
+
+
+def _cell_text(cell) -> str:
+    """Normalize a cell: strip a leading fake-LLM target-language tag such as `[zh] `."""
+    return _LANG_TAG.sub("", str(cell).strip()).strip()
+
+
+def _has_expected_table(facts: dict) -> bool:
+    """至少一张表是 2x2，且单元格（归一化后）逐格等于 Alpha/Beta/Gamma/Delta。"""
+    want = [CELLS[:2], CELLS[2:]]
+    for table in facts.get("tables") or []:
+        got = [[_cell_text(cell) for cell in row] for row in table or []]
+        if got == want:
+            return True
+    return False
+
+
 def _chars(text: str) -> int:
     return len(re.sub(r"\s+", "", text or ""))
 
@@ -288,7 +306,7 @@ def cell_ch3(t: dict, work: Path, timeout: float) -> dict:
     c["stage2_ol_ok"] = bool(p_ol) and p_ol.returncode == 0 and _ok(pay_ol)
     c["stage3_orf_ok"] = bool(p_orf) and p_orf.returncode == 0 and (pay_orf.get("success") is not False)
     c["three_products_nonempty"] = _chars(opp_text) > 0 and _chars(ol_text) > 0 and final.is_file() and final.stat().st_size > 0
-    c["final_docx_has_tbl"] = bool(facts.get("has_tbl")) and bool(facts.get("tables"))
+    c["final_docx_has_tbl"] = bool(facts.get("has_tbl")) and _has_expected_table(facts)
     # 负向：上游（OPP）拿到坏文件必须失败，链不许继续往下走冒充成功
     bad = d / "bad.docx"
     bad.write_bytes(b"not a docx")
