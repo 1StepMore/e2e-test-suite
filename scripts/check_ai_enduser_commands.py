@@ -221,6 +221,7 @@ def main() -> int:
 
     setup = ((cmap.get("harness") or {}).get("setup")) or []
     base_env = dict(os.environ)
+    base_env["AUTOINFO_MCP_SURFACE"] = "full"
     proj, env, setup_log, setup_err = prepare_project(bin_path, setup, base_env,
                                                       max(args.cmd_timeout, 240), work_root)
     result["harness"] = {"project": str(proj), "setup": setup_log, "error": setup_err}
