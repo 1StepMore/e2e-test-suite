@@ -49,7 +49,7 @@ class A:
     """一条断言。kind 决定 spec 怎么用。"""
 
     label: str
-    kind: str  # cmd | file | grep | yaml_count | todo
+    kind: str  # cmd | file | absent_file | grep | yaml_count | todo
     spec: dict = field(default_factory=dict)
     human: str = ""  # 这句是给主人看的：为什么它能判
     timeout: int = 180
@@ -423,6 +423,12 @@ def eval_assert(a: A, outdir: Path):
         if pat and not re.search(pat, txt, re.M):
             return "red", f"文件里没有 /{pat}/", ev
         return "green", f"{len(txt)} chars", ev
+
+    if a.kind == "absent_file":
+        p = Path(a.spec["path"])
+        if p.exists():
+            return "red", f"文件仍存在（应已删除）：{p}", f"# {p} exists"
+        return "green", f"文件已不存在：{p}", f"# {p} absent"
 
     if a.kind == "grep":
         root = Path(a.spec["root"])
@@ -882,19 +888,24 @@ def cells() -> list[Cell]:
             "am-L4",
             "L4",
             am,
-            "G0/事实核查不误判",
+            "G0/事实核查已退役（冻结面 #7），不再由代码裁决",
             [
                 A(
-                    "g0-rewrite",
-                    "file",
-                    {"path": repo_path(am) / "tests/test_gate_g0_rewrite.py"},
-                    "G0 重写门要有专门测试（#797）",
+                    "g0-retired-doc",
+                    "grep",
+                    {
+                        "root": repo_path(am) / "docs/rules",
+                        "glob": "*.md",
+                        "pattern": "事实核验（原 G0）",
+                        "min": 1,
+                    },
+                    "G0/事实核验退役须在发布契约书面上登记（AutoMedia#868）",
                 ),
                 A(
                     "fact-check",
-                    "file",
-                    {"path": repo_path(am) / "tests/test_fact_check.py"},
-                    "事实核查要有专门测试（#803）",
+                    "absent_file",
+                    {"path": repo_path(am) / "src/automedia/gates/fact_check.py"},
+                    "事实核查门文件已随 AutoMedia#868 删除，不应再存在",
                 ),
             ],
         ),
