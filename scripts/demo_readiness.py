@@ -369,6 +369,12 @@ def run_cmd(
     env.setdefault("PYTHONIOENCODING", "utf-8")
     env.setdefault("NO_COLOR", "1")
     env.setdefault("TERM", "dumb")
+    # M10: the products now default to engine=agent (BYOM plan/answers loop).
+    # These cells are deterministic CLI probes with no agent harness attached,
+    # so the harness selects the user-selectable llm engine explicitly; the
+    # default (`agent`) form is evidenced separately (--help default, 0-key run).
+    for _k in ("AUTOINFO_LLM_ENGINE", "OL_LLM_ENGINE", "AUTOMEDIA_LLM_ENGINE"):
+        env.setdefault(_k, "llm")
     if env_extra:
         env.update(env_extra)
     t0 = time.time()
