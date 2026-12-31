@@ -176,6 +176,26 @@ def _copy_suite(src_suite: Path, dst_suite: Path) -> None:
     shutil.copytree(src_suite, dst_suite, ignore=_ignore)
 
 
+# git-ignored environment files a worktree copy does not get but the cells need
+_ENV_CARRY = (".env", ".env.local", ".autoinfo", ".automedia")
+
+
+def _carry_env_files(src: Path, dst: Path) -> None:
+    """Copy the git-ignored env/config artefacts (worktree has tracked files only)."""
+    for name in _ENV_CARRY:
+        s = src / name
+        d = dst / name
+        if not s.exists() or d.exists():
+            continue
+        try:
+            if s.is_dir():
+                shutil.copytree(s, d, symlinks=True)
+            else:
+                shutil.copy2(s, d)
+        except OSError as exc:
+            print(f"[iso] warn: could not carry {name} from {src.name}: {exc}", file=sys.stderr)
+
+
 def build_isolated_root(src_ws: Path, root: Path, repos: list[str]) -> Path:
     proj = root / "01-Projects"
     proj.mkdir(parents=True, exist_ok=True)
@@ -186,6 +206,7 @@ def build_isolated_root(src_ws: Path, root: Path, repos: list[str]) -> Path:
             raise SystemExit(f"repo not found or not a git checkout: {src}")
         dst = proj / name
         _worktree_add(src, dst)
+        _carry_env_files(src, dst)
         _link_venvs(src, dst)
     src_suite = Path(__file__).resolve().parents[1]
     dst_suite = proj / SUITE_NAME
@@ -238,6 +259,10 @@ def main(argv=None) -> int:
     # the isolated 01-Projects so none of the cells leak back to the source tree.
     env["E2E_WORKSPACE"] = str(proj)
     env.setdefault("PYTHONIOENCODING", "utf-8")
+    # make each repo's venv console scripts (whisper/edge-tts/uv/...) visible
+    bins = [str(proj / n / ".venv_win" / "Scripts") for n in args.repos]
+    bins.append(str(proj / SUITE_NAME / ".venv_win" / "Scripts"))
+    env["PATH"] = os.pathsep.join(bins + [env.get("PATH", "")])
 
     print(f"[iso] root={root}")
     print(f"[iso] tag={tag}")
