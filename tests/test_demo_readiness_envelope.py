@@ -84,3 +84,60 @@ def test_real_repo_without_remote_main_is_still_a_reason():
     states = _full_board()
     states[3] = _state(REAL_REPOS[3], remote_main="", on_remote_main=False)
     assert f"{REAL_REPOS[3]}: 拿不到远端 main" in demo_readiness._verify_reasons(states)
+
+
+# ─────────────────── HERMES_WORKSPACE default derivation (#583) ───────────────────
+def test_workspace_default_honors_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("HERMES_WORKSPACE", str(tmp_path / "explicit"))
+    assert demo_readiness.default_workspace() == tmp_path / "explicit"
+
+
+def test_workspace_default_derives_from_script_location(tmp_path, monkeypatch):
+    monkeypatch.delenv("HERMES_WORKSPACE", raising=False)
+    ws = tmp_path / "Hermes-Workspace"
+    (ws / "01-Projects" / "e2e-test-suite" / "scripts").mkdir(parents=True)
+    script = ws / "01-Projects" / "e2e-test-suite" / "scripts" / "demo_readiness.py"
+    script.write_text("", encoding="utf-8")
+    assert demo_readiness.default_workspace(script) == ws
+
+
+def test_workspace_default_falls_back_to_wsl_path(tmp_path, monkeypatch):
+    monkeypatch.delenv("HERMES_WORKSPACE", raising=False)
+    script = tmp_path / "a" / "b" / "c" / "demo_readiness.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("", encoding="utf-8")
+    assert demo_readiness.default_workspace(script) == Path("/mnt/d/Hermes-Workspace")
+
+
+# ─────────────────── readiness_isolated envelope gating (#583) ───────────────────
+_RUNNER = Path(__file__).resolve().parents[1] / "scripts" / "readiness_isolated.py"
+_rspec = importlib.util.spec_from_file_location("readiness_isolated", _RUNNER)
+readiness_isolated = importlib.util.module_from_spec(_rspec)
+sys.modules["readiness_isolated"] = readiness_isolated
+_rspec.loader.exec_module(readiness_isolated)
+
+
+def _summary(verified: bool, red: int) -> dict:
+    return {
+        "envelope": {"verified": verified, "verdict": "VERIFIED" if verified else "UNVERIFIED"},
+        "counts": {"green": 34 - red, "red": red, "blocked": 0, "todo": 0},
+    }
+
+
+def test_envelope_ok_requires_verified_and_zero_red():
+    assert readiness_isolated.envelope_ok(_summary(True, 0)) is True
+    assert readiness_isolated.envelope_ok(_summary(False, 0)) is False
+    assert readiness_isolated.envelope_ok(_summary(True, 1)) is False
+    assert readiness_isolated.envelope_ok(_summary(False, 1)) is False
+
+
+def test_runner_workspace_default_matches_demo_readiness(tmp_path, monkeypatch):
+    monkeypatch.setenv("HERMES_WORKSPACE", str(tmp_path / "explicit"))
+    assert readiness_isolated.default_source_workspace() == tmp_path / "explicit"
+
+    monkeypatch.delenv("HERMES_WORKSPACE", raising=False)
+    ws = tmp_path / "Hermes-Workspace"
+    (ws / "01-Projects" / "e2e-test-suite" / "scripts").mkdir(parents=True)
+    script = ws / "01-Projects" / "e2e-test-suite" / "scripts" / "readiness_isolated.py"
+    script.write_text("", encoding="utf-8")
+    assert readiness_isolated.default_source_workspace(script) == ws

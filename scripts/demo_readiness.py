@@ -33,7 +33,28 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-WS = Path(os.environ.get("HERMES_WORKSPACE", "/mnt/d/Hermes-Workspace"))
+WORKSPACE_FALLBACK = Path("/mnt/d/Hermes-Workspace")
+
+
+def default_workspace(script_file: Path | str | None = None) -> Path:
+    """Workspace root holding ``01-Projects/``: env, else derive from this repo.
+
+    ``HERMES_WORKSPACE`` wins when set (unchanged behaviour). Otherwise walk up
+    from this script: ``scripts/`` < ``e2e-test-suite/`` < ``01-Projects/`` <
+    workspace root; use it only if ``<root>/01-Projects`` exists, else fall
+    back to the historical ``/mnt/d/Hermes-Workspace`` WSL path.
+    """
+    env = os.environ.get("HERMES_WORKSPACE")
+    if env:
+        return Path(env)
+    here = Path(script_file) if script_file is not None else Path(__file__)
+    derived = here.resolve().parents[3]
+    if (derived / "01-Projects").is_dir():
+        return derived
+    return WORKSPACE_FALLBACK
+
+
+WS = default_workspace()
 PROJ = WS / "01-Projects"
 DEV = WS / "00-Records/dev-assets"
 
@@ -1679,7 +1700,7 @@ def main(argv=None) -> int:
     reasons = _verify_reasons(states)
     iso_tag = os.environ.get("HERMES_ISO_RUN", "")
     if not iso_tag:
-        reasons.append("未在隔离副本里跑（缺 HERMES_ISO_RUN；用 readiness_isolated.sh）")
+        reasons.append("未在隔离副本里跑（缺 HERMES_ISO_RUN；用 readiness_isolated.py）")
     verified = not reasons
     payload = {
         "schema": "demo-readiness/v1",
