@@ -31,12 +31,22 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+
+FIXTURE_CONFIG = Path(__file__).resolve().parent / "fixtures" / "autoinfo-llm.fixture.yaml"
+FIXTURE_PROJECT_CONFIG = (
+    Path(__file__).resolve().parent / "fixtures" / "autoinfo-project.fixture.yaml"
+)
+FIXTURE_KB = Path(__file__).resolve().parent / "fixtures" / "autoinfo-kb"
+FIXTURE_API_KEY = "fixture-not-a-secret"
+FIXTURE_DATE_TOKEN = "__FIXTURE_DATE__"
+_ENV_DEFAULT_REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 
 DEFAULT_REPOS = [
     "AutoInfo",
@@ -88,6 +98,71 @@ def envelope_ok(payload: dict) -> bool:
     envelope = payload.get("envelope") or {}
     counts = payload.get("counts") or {}
     return bool(envelope.get("verified")) and int(counts.get("red", 0)) == 0
+
+
+def render_fixture(text: str, env: dict[str, str] | None = None) -> str:
+    """Expand ``${VAR:-default}`` placeholders in the fixture template."""
+    source = os.environ if env is None else env
+
+    def _repl(match: re.Match) -> str:
+        var, default = match.group(1), match.group(2) or ""
+        val = source.get(var)
+        return val if val else default
+
+    return _ENV_DEFAULT_REF.sub(_repl, text)
+
+
+def prepare_isolated_home(root: Path) -> Path:
+    """Create the isolated HOME and seed AutoInfo's fixture config if absent."""
+    home = root / "home"
+    cfg = home / ".autoinfo" / "config.yaml"
+    if not cfg.is_file():
+        cfg.parent.mkdir(parents=True, exist_ok=True)
+        template = FIXTURE_CONFIG.read_text(encoding="utf-8")
+        cfg.write_text(render_fixture(template), encoding="utf-8")
+    return home
+
+
+def prepare_ai_project_config(proj: Path) -> Path | None:
+    """Seed AutoInfo's repo-local config from the fixture unless one exists."""
+    repo = proj / "AutoInfo"
+    if not repo.is_dir():
+        return None
+    cfg = repo / ".autoinfo" / "config.yaml"
+    if not cfg.is_file():
+        cfg.parent.mkdir(parents=True, exist_ok=True)
+        cfg.write_text(FIXTURE_PROJECT_CONFIG.read_text(encoding="utf-8"), encoding="utf-8")
+    return cfg
+
+
+def seed_ai_kb(proj: Path, day: str | None = None) -> int:
+    """Copy the repo-owned KB fixture into the isolated AutoInfo knowledge tree."""
+    repo = proj / "AutoInfo"
+    if not repo.is_dir() or not FIXTURE_KB.is_dir():
+        return 0
+    today = day or time.strftime("%Y-%m-%d")
+    dst_root = repo / "knowledge"
+    written = 0
+    for src in sorted(FIXTURE_KB.rglob("*.md")):
+        dst = dst_root / src.relative_to(FIXTURE_KB)
+        if dst.exists():
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        body = src.read_text(encoding="utf-8").replace(FIXTURE_DATE_TOKEN, today)
+        dst.write_text(body, encoding="utf-8")
+        written += 1
+    return written
+
+
+def _apply_isolated_home(env: dict[str, str], home: Path) -> dict[str, str]:
+    env["HOME"] = str(home)
+    if os.name == "nt":
+        env["USERPROFILE"] = str(home)
+        tmp = home / "tmp"
+        tmp.mkdir(parents=True, exist_ok=True)
+        env["TEMP"] = str(tmp)
+        env["TMP"] = str(tmp)
+    return env
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -177,7 +252,8 @@ def _copy_suite(src_suite: Path, dst_suite: Path) -> None:
 
 
 # git-ignored environment files a worktree copy does not get but the cells need
-_ENV_CARRY = (".env", ".env.local", ".autoinfo", ".automedia")
+# (.autoinfo is seeded from repo fixtures instead: the local copy carries keys)
+_ENV_CARRY = (".env", ".env.local", ".automedia")
 
 
 def _carry_env_files(src: Path, dst: Path) -> None:
@@ -221,6 +297,7 @@ def main(argv=None) -> int:
     ap.add_argument("--root", default="")
     ap.add_argument("--workspace", default="")
     ap.add_argument("--tag", default="")
+    ap.add_argument("--only", default="", help="forwarded to demo_readiness.py --only")
     ap.add_argument("--out-dir", default="")
     ap.add_argument("--cleanup", action="store_true")
     args = ap.parse_args(argv)
@@ -252,7 +329,12 @@ def main(argv=None) -> int:
     )
     outdir.mkdir(parents=True, exist_ok=True)
 
+    home = prepare_isolated_home(root)
+    prepare_ai_project_config(proj)
+    kb_seeded = seed_ai_kb(proj)
     env = dict(os.environ)
+    _apply_isolated_home(env, home)
+    env["AUTOINFO_LLM_API_KEY"] = FIXTURE_API_KEY
     env["HERMES_ISO_RUN"] = tag
     env["HERMES_WORKSPACE"] = str(root)
     # check_* helpers prefer E2E_WORKSPACE over HERMES_WORKSPACE; point them at
@@ -267,8 +349,12 @@ def main(argv=None) -> int:
     print(f"[iso] root={root}")
     print(f"[iso] tag={tag}")
     print(f"[iso] out={outdir}")
+    print(f"[iso] kb_fixture_files={kb_seeded}")
+    demo_args = [sys.executable, str(demo), "--out-dir", str(outdir)]
+    if args.only:
+        demo_args += ["--only", args.only]
     proc = subprocess.run(
-        [sys.executable, str(demo), "--out-dir", str(outdir)],
+        demo_args,
         cwd=str(proj),
         env=env,
     )
