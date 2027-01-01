@@ -10,7 +10,13 @@
 >
 > **What you do:** 3 steps. Copy-paste ready.
 >
-> **Prereq:** You have an active API key for at least one provider in the
+> **Engine form (2026-12-31+):** the three product repos default to
+> `engine=agent` (BYOM, 0 product key). Provider keys in this guide are
+> **optional** for that default form — only the `pin-llm` readiness cells, the
+> E4 fallback (`--engine llm`), and the real-LLM nightly tests below need them
+> (see [`docs/dev/readiness-engine-groups.md`](docs/dev/readiness-engine-groups.md)).
+>
+> **Prereq (real-LLM nightly tests only):** You have an active API key for at least one provider in the
 > canonical OL model pool (the second is a fallback):
 > - **AMD Radeon** (`AMD_API_KEY`, DeepSeek-V4.1-Flash) — https://developer.amd.com.cn/radeon/api/v1
 > - **Zhipu BigModel** (`ZHIPU_API_KEY`) — https://open.bigmodel.cn/

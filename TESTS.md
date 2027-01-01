@@ -13,6 +13,8 @@ cd /mnt/d/贯维/Omni_Suite
 
 **Expected:** without API keys every test skips gracefully — the `use_real_llm` fixture skips when neither `AMD_API_KEY` nor `ZHIPU_API_KEY` is set (a skip, never a failure). The MCP-path tests additionally require a running OPP MCP server with the `save_skeleton` tool (Phase 0.5 — completed, see below).
 
+> **Engine form (2026-12-31+):** API keys are optional for the default `engine=agent` (BYOM, 0 product key) form. Only the `pin-llm` readiness cells, the E4 fallback (`--engine llm`), and the real-LLM nightly tests in this guide need provider keys — see [`docs/dev/readiness-engine-groups.md`](docs/dev/readiness-engine-groups.md).
+
 > **Note:** After the full implementation cycle all 14 tests passed with no skips (see below). The MCP-path tests require a running OPP MCP server with the `save_skeleton` tool — in CI or headless environments without a running server they remain skipped. When run on a machine with all MCP services running, all nightly tests pass (the captured run below is the 14-test baseline).
 
 ---
@@ -22,7 +24,7 @@ cd /mnt/d/贯维/Omni_Suite
 Already done in this session, but verify before running:
 
 ```bash
-# 1. .env has real API keys
+# 1. .env has real API keys (optional for engine=agent; needed for pin-llm cells / E4 fallback / real-LLM nightly)
 grep -E "^(AMD_API_KEY|ZHIPU_API_KEY)=" Omni_Localizer/.env | sed 's/=.*$/=<SET>/'
 # Expected: two non-empty lines
 

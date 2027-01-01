@@ -13,14 +13,14 @@ python3 scripts/doc_inventory.py --check  # source-truth consistency (exit 0 = c
 
 | Metric | Value |
 |--------|-------|
-| Total files | 83 |
-| Total lines | 37346 |
-| Active files | 58 |
+| Total files | 84 |
+| Total lines | 37414 |
+| Active files | 59 |
 | Archived files | 25 |
 | Category — archive | 25 files / 25581 lines |
 | Category — security | 2 files / 1204 lines |
 | Category — docs/observability | 1 files / 138 lines |
-| Category — docs/dev | 36 files / 4195 lines |
+| Category — docs/dev | 37 files / 4263 lines |
 | Category — docs/root | 19 files / 6228 lines |
 
 ## Inventory
@@ -90,6 +90,7 @@ python3 scripts/doc_inventory.py --check  # source-truth consistency (exit 0 = c
 | `dev/per-repo-validation-delivery.md` | 201 | docs/dev | active | — |
 | `dev/pypi-release-checklist.md` | 91 | docs/dev | active | — |
 | `dev/quality-baseline.md` | 47 | docs/dev | active | — |
+| `dev/readiness-engine-groups.md` | 68 | docs/dev | active | — |
 | `dev/task-routing.md` | 42 | docs/dev | active | — |
 | `dev/validation-director-loop.md` | 295 | docs/dev | active | — |
 | `dev/validation-evidence/README.md` | 38 | docs/dev | active | — |
