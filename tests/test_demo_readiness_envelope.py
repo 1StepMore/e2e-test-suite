@@ -141,3 +141,61 @@ def test_runner_workspace_default_matches_demo_readiness(tmp_path, monkeypatch):
     script = ws / "01-Projects" / "e2e-test-suite" / "scripts" / "readiness_isolated.py"
     script.write_text("", encoding="utf-8")
     assert readiness_isolated.default_source_workspace(script) == ws
+
+
+# ─────────────────── isolated HOME AutoInfo fixture (#591) ───────────────────
+def test_render_fixture_expands_env_default(monkeypatch):
+    monkeypatch.delenv("AUTOINFO_FIXTURE_BASE_URL", raising=False)
+    text = readiness_isolated.render_fixture(
+        "base_url: ${AUTOINFO_FIXTURE_BASE_URL:-http://127.0.0.1:8787/v1}\n"
+    )
+    assert "base_url: http://127.0.0.1:8787/v1" in text
+
+    monkeypatch.setenv("AUTOINFO_FIXTURE_BASE_URL", "http://127.0.0.1:9/v1")
+    text = readiness_isolated.render_fixture(
+        "base_url: ${AUTOINFO_FIXTURE_BASE_URL:-http://127.0.0.1:8787/v1}\n"
+    )
+    assert "base_url: http://127.0.0.1:9/v1" in text
+
+
+def test_prepare_isolated_home_seeds_fixture_without_overwrite(tmp_path, monkeypatch):
+    monkeypatch.delenv("AUTOINFO_FIXTURE_BASE_URL", raising=False)
+    home = readiness_isolated.prepare_isolated_home(tmp_path)
+    cfg = home / ".autoinfo" / "config.yaml"
+    assert cfg.is_file()
+    body = cfg.read_text(encoding="utf-8")
+    assert "api_key: fixture-not-a-secret" in body
+    assert "base_url: http://127.0.0.1:8787/v1" in body
+
+    cfg.write_text("custom: kept\n", encoding="utf-8")
+    readiness_isolated.prepare_isolated_home(tmp_path)
+    assert cfg.read_text(encoding="utf-8") == "custom: kept\n"
+
+
+def test_prepare_ai_project_config_seeds_placeholder_key(tmp_path):
+    proj = tmp_path / "01-Projects"
+    (proj / "AutoInfo").mkdir(parents=True)
+    cfg = readiness_isolated.prepare_ai_project_config(proj)
+    body = cfg.read_text(encoding="utf-8")
+    assert "api_key: ${AUTOINFO_LLM_API_KEY}" in body
+    assert "base_url: http://127.0.0.1:8787/v1" in body
+    assert "real" not in body.lower()
+
+    cfg.write_text("custom: kept\n", encoding="utf-8")
+    readiness_isolated.prepare_ai_project_config(proj)
+    assert cfg.read_text(encoding="utf-8") == "custom: kept\n"
+    assert ".autoinfo" not in readiness_isolated._ENV_CARRY
+
+
+def test_seed_ai_kb_writes_fresh_fixture_entries(tmp_path):
+    proj = tmp_path / "01-Projects"
+    (proj / "AutoInfo").mkdir(parents=True)
+    written = readiness_isolated.seed_ai_kb(proj, day="2027-01-01")
+    assert written >= 1
+    entries = list((proj / "AutoInfo" / "knowledge" / "medical-research").rglob("*.md"))
+    assert len(entries) == written
+    body = entries[0].read_text(encoding="utf-8")
+    assert 'collected_at: "2027-01-01"' in body
+    assert "__FIXTURE_DATE__" not in body
+
+    assert readiness_isolated.seed_ai_kb(proj, day="2027-02-02") == 0

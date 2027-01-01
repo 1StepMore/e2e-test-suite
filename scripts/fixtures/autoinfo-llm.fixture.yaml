@@ -1,0 +1,5 @@
+llm:
+  provider: openai
+  model: deepseek-v4.1-flash
+  base_url: ${AUTOINFO_FIXTURE_BASE_URL:-http://127.0.0.1:8787/v1}
+  api_key: fixture-not-a-secret
