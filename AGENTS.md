@@ -122,7 +122,6 @@ Every run persists `run_meta` (suite/opp/ol/orf versions + git SHAs). Reading re
 | **agent-user conformance** | every agent-facing tool/CLI works as an agent would use it (AGENT-SURFACE anchors: `#tool-contract`, `#json-parseable`, `#error-clarity`, `#path-security`, `#exit-codes`) |
 | **human-quality conformance** | pipeline output satisfies human end-users (HUMAN-QUALITY anchors: `#lqa-threshold`, `#para-ratio`, `#cjk-density`, `#untranslated-units`, `#punct-hygiene`, `#drawing-count`, `#opens-docx`) |
 
-
 **Standards**: `scenarios/STANDARDS.md` is the single citable bar — every step's `expect` cites `standard: STANDARDS.md#<anchor>`. Read it before judging a verdict; never invent thresholds. **交叉审产物中转 + 真假模型**（要交叉审的产物必须入库走 git；`quality.verdict=pass` 必须带 evidence；质量判定必须真模型、fake 只准用于链路·契约·覆盖；没 key 向 owner 要）：见 [`docs/dev/cross-audit-evidence.md`](docs/dev/cross-audit-evidence.md)。 Full references: [docs/dev/per-repo-validation-delivery.md](docs/dev/per-repo-validation-delivery.md), [docs/dev/artifact-assertion-matrix.md](docs/dev/artifact-assertion-matrix.md).
 
 #### Validation 循环治理规范（2026-08-15）
@@ -154,6 +153,7 @@ ORF `apply-md` supports 16 output formats: DOCX, ODT, EPUB, HTML, RTF, PDF, PPTX
 4. **Cross-format XLIFF** — Not implemented. `orf apply-xliff` is format-preserving and refuses a format-mismatched skeleton with a clear error; `--force` is accepted but inert. Use `orf apply-md --target-format <fmt>`.
 5. **PDF XLIFF blocked** — OPP intentionally blocks PDF → XLIFF generation (unsupported).
 6. **Docs are gate-enforced** — `python3 scripts/doc_inventory.py --check` verifies doc truth (tool counts, scenario counts, canonical numbers, archive markers, link/path integrity, skill line-claims, plus agent-governance checks C3–C7). Regenerate with `python3 scripts/doc_inventory.py` after any `docs/` change; wired into pre-commit and the `lint.yml` blocking gate. Full reference: `.opencode/skills/omni-docmap/SKILL.md`.
+7. **Engine form (2026-12-31+)** — the three product repos default to `engine=agent` (BYOM, 0 product key). API keys are **optional**: only the `pin-llm` readiness cells (`docs/dev/readiness-engine-groups.md`) and the E4 fallback (`--engine llm`) need provider keys; `scripts/demo_readiness.py` measures the default agent form without injecting any `*_LLM_ENGINE`.
 
 ## Agent Tips
 

@@ -103,6 +103,44 @@ def test_repo_state_ignores_venv_dirs(tmp_path, monkeypatch):
 
 
 # ─────────────────────────── run_cmd 隔离环境 ───────────────────────────
+def _capture_run_cmd_env(monkeypatch, tmp_path, **kwargs) -> dict:
+    captured: dict = {}
+
+    def fake_run(argv, **run_kwargs):
+        captured.update(run_kwargs)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(demo_readiness.subprocess, "run", fake_run)
+    r = demo_readiness.run_cmd([str(tmp_path / "x")], tmp_path, 5, **kwargs)
+    assert r["rc"] == 0
+    return captured["env"]
+
+
+def test_run_cmd_default_does_not_inject_llm_engine(tmp_path, monkeypatch):
+    for key in demo_readiness.LLM_ENGINE_VARS:
+        monkeypatch.setenv(key, "llm")  # host shell value must not leak into default form
+    env = _capture_run_cmd_env(monkeypatch, tmp_path)
+    assert not [k for k in demo_readiness.LLM_ENGINE_VARS if k in env]
+
+
+def test_run_cmd_pin_llm_sets_all_three_engine_vars(tmp_path, monkeypatch):
+    for key in demo_readiness.LLM_ENGINE_VARS:
+        monkeypatch.delenv(key, raising=False)
+    env = _capture_run_cmd_env(monkeypatch, tmp_path, engine="llm")
+    assert [env[k] for k in demo_readiness.LLM_ENGINE_VARS] == ["llm", "llm", "llm"]
+
+
+def test_cells_engine_groups_cover_34():
+    all_cells = demo_readiness.cells()
+    assert len(all_cells) == 34
+    assert all(c.engine in (demo_readiness.ENGINE_AGENT, demo_readiness.ENGINE_PIN_LLM) for c in all_cells)
+    pin = {c.id for c in all_cells if c.engine == demo_readiness.ENGINE_PIN_LLM}
+    agent = {c.id for c in all_cells if c.engine == demo_readiness.ENGINE_AGENT}
+    assert pin == {"ai-L4", "ol-L3"}
+    assert len(agent) == 32 and len(pin) == 2 and not (agent & pin)
+    assert {c.id for c in all_cells} == agent | pin
+
+
 def test_run_cmd_isolated_env_on_windows_sets_userprofile_and_temp(tmp_path, monkeypatch):
     captured: dict = {}
 

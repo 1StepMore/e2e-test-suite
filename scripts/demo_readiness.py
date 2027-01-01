@@ -76,6 +76,11 @@ class A:
     timeout: int = 180
 
 
+ENGINE_AGENT = "agent"  # 默认形态：engine=agent，0 key，不注入 llm env
+ENGINE_PIN_LLM = "pin-llm"  # 旧路对照：显式 pin *_LLM_ENGINE=llm（需要模型产出内容）
+LLM_ENGINE_VARS = ("AUTOINFO_LLM_ENGINE", "OL_LLM_ENGINE", "AUTOMEDIA_LLM_ENGINE")
+
+
 @dataclass
 class Cell:
     id: str
@@ -85,6 +90,7 @@ class Cell:
     asserts: list[A]
     declared: bool = False  # ⛔ 已由 owner 声明（凭据缺等）
     note: str = ""
+    engine: str = ENGINE_AGENT  # agent | pin-llm（见 docs/dev/readiness-engine-groups.md）
 
 
 def repo_path(name: str) -> Path:
@@ -319,6 +325,7 @@ def run_cmd(
     env_extra: dict | None = None,
     env_unset: list[str] | None = None,
     env_isolate: bool = False,
+    engine: str | None = None,
 ):
     if env_isolate:
         # 「零凭据」断言必须跑在干净环境里：否则量到的是**我这台机器**的 key，
@@ -373,12 +380,17 @@ def run_cmd(
     env.pop("PYTHONPATH", None)
     env.pop("PYTHONHOME", None)
     env.setdefault("TERM", "dumb")
-    # M10: the products now default to engine=agent (BYOM plan/answers loop).
-    # These cells are deterministic CLI probes with no agent harness attached,
-    # so the harness selects the user-selectable llm engine explicitly; the
-    # default (`agent`) form is evidenced separately (--help default, 0-key run).
-    for _k in ("AUTOINFO_LLM_ENGINE", "OL_LLM_ENGINE", "AUTOMEDIA_LLM_ENGINE"):
-        env.setdefault(_k, "llm")
+    # Engine form is per cell (#589): the products default to engine=agent
+    # (BYOM, 0 key). Do not inject llm globally.
+    # - engine == "llm": pin all three *_LLM_ENGINE=llm (old user-selectable path).
+    # - None (default): leave any *_LLM_ENGINE unset so the product default
+    #   (agent) is what gets measured; strip inherited host values too.
+    if engine == "llm":
+        for _k in LLM_ENGINE_VARS:
+            env[_k] = "llm"
+    else:
+        for _k in LLM_ENGINE_VARS:
+            env.pop(_k, None)
     if env_extra:
         env.update(env_extra)
     t0 = time.time()
@@ -407,8 +419,13 @@ MISSING_SIG = re.compile(
 )
 
 
-def eval_assert(a: A, outdir: Path):
-    """返回 (status, detail, evidence_text)。"""
+def eval_assert(a: A, outdir: Path, engine: str | None = None):
+    """返回 (status, detail, evidence_text)。
+
+    ``engine`` 是本格的形态（``agent`` / ``pin-llm``）；pin-llm 格才把
+    ``*_LLM_ENGINE`` pin 成 ``llm``。
+    """
+    run_engine = "llm" if engine == ENGINE_PIN_LLM else None
     if a.kind == "todo":
         return "todo", a.spec.get("why", "断言未实现"), ""
 
@@ -427,8 +444,12 @@ def eval_assert(a: A, outdir: Path):
             a.spec.get("env"),
             a.spec.get("env_unset"),
             a.spec.get("env_isolate", False),
+            engine=run_engine,
         )
-        ev = f"$ {' '.join(argv)}\n(rc={r['rc']}, {r['secs']}s)\n{r['out']}"
+        ev = (
+            f"$ {' '.join(argv)}\n"
+            f"(engine={engine or ENGINE_AGENT}, rc={r['rc']}, {r['secs']}s)\n{r['out']}"
+        )
         expect = a.spec.get("expect_rc", 0)
         if r["rc"] == 124:
             return "red", f"超时 {a.timeout}s（rc=124）", ev
@@ -718,6 +739,8 @@ def cells() -> list[Cell]:
                     timeout=1800,
                 )
             ],
+            # 需要模型真产出 report/tutorial 内容（生成链）⇒ 显式走旧 llm 路。
+            engine=ENGINE_PIN_LLM,
         ),
         Cell(
             "ai-L5",
@@ -1101,6 +1124,8 @@ def cells() -> list[Cell]:
                     timeout=900,
                 ),
             ],
+            # 需要模型真翻译出译文（生成链）⇒ 显式走旧 llm 路。
+            engine=ENGINE_PIN_LLM,
         ),
         Cell(
             "ol-L4",
@@ -1638,6 +1663,11 @@ def main(argv=None) -> int:
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--face")
     ap.add_argument("--only")
+    ap.add_argument(
+        "--engine",
+        choices=(ENGINE_AGENT, ENGINE_PIN_LLM),
+        help="只跑某一形态分组：agent（默认形态，0 key）或 pin-llm（旧 llm 路对照）",
+    )
     ap.add_argument("--md")
     ap.add_argument("--out-dir", default="")
     args = ap.parse_args(argv)
@@ -1655,6 +1685,8 @@ def main(argv=None) -> int:
     if args.only:
         want = {x.strip() for x in args.only.split(",") if x.strip()}
         sel = [c for c in sel if c.id in want]
+    if args.engine:
+        sel = [c for c in sel if c.engine == args.engine]
     if not sel:
         print("没有选中任何格", file=sys.stderr)
         return 2
@@ -1665,7 +1697,7 @@ def main(argv=None) -> int:
         cdir.mkdir(exist_ok=True)
         rows, statuses = [], []
         for a in c.asserts:
-            st, detail, ev = eval_assert(a, cdir)
+            st, detail, ev = eval_assert(a, cdir, c.engine)
             statuses.append(st)
             if ev:
                 (cdir / f"{a.label}.txt").write_text(ev, encoding="utf-8")
@@ -1694,6 +1726,7 @@ def main(argv=None) -> int:
                 "repo": c.repo,
                 "title": c.title,
                 "status": cell_status,
+                "engine": c.engine,
                 "declared": c.declared,
                 "note": c.note,
                 "asserts": rows,
@@ -1704,6 +1737,14 @@ def main(argv=None) -> int:
     counts = {
         k: sum(1 for r in results if r["status"] == k) for k in ("green", "red", "blocked", "todo")
     }
+    engine_counts = {}
+    for _group in ("agent", "pin_llm"):
+        _want = ENGINE_PIN_LLM if _group == "pin_llm" else ENGINE_AGENT
+        _rows = [r for r in results if r["engine"] == _want]
+        engine_counts[_group] = {
+            "cells": len(_rows),
+            **{k: sum(1 for r in _rows if r["status"] == k) for k in ("green", "red", "blocked", "todo")},
+        }
     measured = sorted({c["repo"] for c in results})
     states = [repo_state(r) for r in measured]
     # 读数信封（E2）：四个条件都满足才算 VERIFIED；否则 UNVERIFIED（既不判红也不判绿）
@@ -1719,6 +1760,7 @@ def main(argv=None) -> int:
         "out_dir": str(outdir),
         "cells": results,
         "counts": counts,
+        "engine_counts": engine_counts,
         "exit_ok": counts["red"] == 0 and counts["todo"] == 0,
         "envelope": {
             "verified": verified,
@@ -1743,6 +1785,11 @@ def main(argv=None) -> int:
         "",
         f"- 生成：{payload['generated_at']}",
         f"- 读数：**绿 {counts['green']} / 红 {counts['red']} / ⛔ {counts['blocked']} / 未造断言 {counts['todo']}**",
+        "- 形态分组："
+        + "；".join(
+            f"{name} {ec['cells']} 格（绿 {ec['green']} / 红 {ec['red']} / ⛔ {ec['blocked']} / 未造 {ec['todo']}）"
+            for name, ec in engine_counts.items()
+        ),
         envline,
         f"- 证据：`{outdir}`",
         "- 被测量仓："
@@ -1751,14 +1798,14 @@ def main(argv=None) -> int:
             for st in payload["repo_states"]
         ),
         "",
-        "| 格 | 面 | 仓 | 这一格要证明什么 | 状态 | 读数 |",
-        "|:--|:--|:--|:--|:--|:--|",
+        "| 格 | 面 | 仓 | 形态 | 这一格要证明什么 | 状态 | 读数 |",
+        "|:--|:--|:--|:--|:--|:--|:--|",
     ]
     icon = {"green": "✅", "red": "❌", "blocked": "⛔", "todo": "⏳"}
     for r in results:
         detail = "；".join(f"{a['assert']}={a['status']}" for a in r["asserts"])
         lines.append(
-            f"| `{r['id']}` | {r['face']} | {r['repo']} | {r['title']} | {icon[r['status']]} {r['status']} | {detail} |"
+            f"| `{r['id']}` | {r['face']} | {r['repo']} | {r['engine']} | {r['title']} | {icon[r['status']]} {r['status']} | {detail} |"
         )
     md = "\n".join(lines) + "\n"
     (outdir / "summary.md").write_text(md, encoding="utf-8")
