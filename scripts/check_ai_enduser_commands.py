@@ -221,6 +221,10 @@ def main() -> int:
 
     setup = ((cmap.get("harness") or {}).get("setup")) or []
     base_env = dict(os.environ)
+    # the host interpreter's PYTHONPATH must not leak into the product venv
+    # (a foreign `mcp` package shadows the product's and breaks `serve`)
+    for _k in ("PYTHONPATH", "PYTHONHOME"):
+        base_env.pop(_k, None)
     base_env["AUTOINFO_MCP_SURFACE"] = "full"
     proj, env, setup_log, setup_err = prepare_project(bin_path, setup, base_env,
                                                       max(args.cmd_timeout, 240), work_root)
