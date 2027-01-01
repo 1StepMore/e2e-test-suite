@@ -83,6 +83,14 @@ are independent: an unmet `requires_env`, an unsatisfied `requires_env_any`,
 or an unusable LLM channel each keeps the scenario `unconfigured`, with the
 reason attached to `missing_env`.
 
+The product repos default to **`engine=agent`** (BYOM, 0 product key) since
+2026-12-31: the harness answers the plan/answers convention (AutoInfo
+`.autoinfo/byom/plan.jsonl` / `answers.jsonl`, OL `OL_LLM_PLAN` /
+`OL_LLM_ANSWERS`, AutoMedia `AUTOMEDIA_BYOM_PLAN` / `AUTOMEDIA_BYOM_ANSWERS`),
+so the default form needs no key. Provider keys / the legacy `--engine llm`
+path (`[llm]` extra) exist only as the `pin-llm` comparison (2 of 34 readiness
+cells: `ai-L4`, `ol-L3`), not as a default prerequisite.
+
 **How to check:** a scenario declaring `requires_env_any: [A, B]` runs when
 either `A` or `B` is set; with neither set it reports `unconfigured` and
 executes no steps, even when `requires_env` is empty. A `requires_llm: true`
@@ -166,8 +174,10 @@ Mission axis 2 (draft D9 + D12): a green end-to-end pipeline run must prove
 the translated document meets the end-user bar. Thresholds below are copied
 verbatim from the gate implementations in `scripts/omo_loop.py` (Q1-Q6,
 lines 191-299) — the scenario asserts the SAME values the L3 loop gates on.
-Covered by `scenarios/pipeline/` (real LLM; `requires_env`-gated →
-`unconfigured` in key-less CI, GREEN in nightly).
+Covered by `scenarios/pipeline/`: the default `engine=agent` form needs 0
+key, while the real-model reading is the `pin-llm` comparison (legacy
+`--engine llm`, `requires_env`-gated → `unconfigured` in key-less CI, GREEN
+in nightly).
 
 ### LQA threshold {#lqa-threshold}
 

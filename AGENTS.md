@@ -99,7 +99,7 @@ orf apply-md /tmp/ol/document.md --target-format docx -o result.docx
 
 ### Run the suite pipeline in one shot
 
-`omni-suite pipeline <file>` chains the 3 steps behind a single CLI; it really executes the OPP→OL→ORF subprocesses (only `--dry-run` prints without executing). A real run needs one usable LLM configuration: a provider key (`AMD_API_KEY` or `ZHIPU_API_KEY`) **or** any OpenAI-compatible endpoint via all three of `LLM_BASE_URL` + `LLM_API_KEY` + `LLM_MODEL` (see `SETUP.md` → "Using any OpenAI-compatible endpoint"). Flags: `--dry-run` / `--gates-only` (OPP + OL 8 quality gates, skip ORF) / `--keep-intermediate` / `--json`. See `omni-suite pipeline --help`.
+`omni-suite pipeline <file>` chains the 3 steps behind a single CLI; it really executes the OPP→OL→ORF subprocesses (only `--dry-run` prints without executing). The default `engine=agent` form needs **0 product key** — the harness answers the two-file plan/answers convention (AutoInfo `<sandbox>/.autoinfo/byom/plan.jsonl` + `answers.jsonl`, env `AUTOINFO_BYOM_PLAN`/`AUTOINFO_BYOM_ANSWERS`; OL `OL_LLM_PLAN` / `OL_LLM_ANSWERS`, pending requests exit `4`; AutoMedia `AUTOMEDIA_BYOM_PLAN` / `AUTOMEDIA_BYOM_ANSWERS`). Only the legacy `--engine llm` path (optional `[llm]` extra) needs an LLM configuration: a provider key (`AMD_API_KEY` or `ZHIPU_API_KEY`) **or** any OpenAI-compatible endpoint via all three of `LLM_BASE_URL` + `LLM_API_KEY` + `LLM_MODEL` (see `SETUP.md` → "Using any OpenAI-compatible endpoint"). Flags: `--dry-run` / `--gates-only` (OPP + OL 8 quality gates, skip ORF) / `--keep-intermediate` / `--json`. See `omni-suite pipeline --help`.
 
 ## Validation (agent-agnostic; citable bar = `scenarios/STANDARDS.md`)
 
@@ -153,7 +153,7 @@ ORF `apply-md` supports 16 output formats: DOCX, ODT, EPUB, HTML, RTF, PDF, PPTX
 4. **Cross-format XLIFF** — Not implemented. `orf apply-xliff` is format-preserving and refuses a format-mismatched skeleton with a clear error; `--force` is accepted but inert. Use `orf apply-md --target-format <fmt>`.
 5. **PDF XLIFF blocked** — OPP intentionally blocks PDF → XLIFF generation (unsupported).
 6. **Docs are gate-enforced** — `python3 scripts/doc_inventory.py --check` verifies doc truth (tool counts, scenario counts, canonical numbers, archive markers, link/path integrity, skill line-claims, plus agent-governance checks C3–C7). Regenerate with `python3 scripts/doc_inventory.py` after any `docs/` change; wired into pre-commit and the `lint.yml` blocking gate. Full reference: `.opencode/skills/omni-docmap/SKILL.md`.
-7. **Engine form (2026-12-31+)** — the three product repos default to `engine=agent` (BYOM, 0 product key). API keys are **optional**: only the `pin-llm` readiness cells (`docs/dev/readiness-engine-groups.md`) and the E4 fallback (`--engine llm`) need provider keys; `scripts/demo_readiness.py` measures the default agent form without injecting any `*_LLM_ENGINE`.
+7. **Engine form (2026-12-31+)** — the three product repos default to `engine=agent` (BYOM, 0 product key; harness writes plan/answers — AutoInfo `<sandbox>/.autoinfo/byom/plan.jsonl`/`answers.jsonl`, OL `OL_LLM_PLAN`/`OL_LLM_ANSWERS`, AutoMedia `AUTOMEDIA_BYOM_PLAN`/`AUTOMEDIA_BYOM_ANSWERS`). API keys are **optional**: only the `pin-llm` readiness cells (`docs/dev/readiness-engine-groups.md`) and the E4 fallback (`--engine llm` + `[llm]` extra) need provider keys; `scripts/demo_readiness.py` measures the default agent form without injecting any `*_LLM_ENGINE`.
 
 ## Agent Tips
 
