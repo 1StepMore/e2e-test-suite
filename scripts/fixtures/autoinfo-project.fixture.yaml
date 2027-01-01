@@ -1,5 +1,24 @@
+# Repo-owned AutoInfo project config fixture for the isolated clean room.
+# Only the fields AutoInfo's config validator requires (project.name + an
+# active domain with >= 1 source); the LLM block points at the local bridge
+# and the key is a placeholder that the isolation runner injects.
+project:
+  name: AutoInfo
+  created_at: '2026-07-20'
 llm:
   provider: openai
   model: deepseek-v4.1-flash
   base_url: http://127.0.0.1:8787/v1
   api_key: ${AUTOINFO_LLM_API_KEY}
+domains:
+  - name: medical-research
+    active: true
+    sources:
+      - name: pubmed
+        type: api
+        url: https://eutils.ncbi.nlm.nih.gov/entrez/eutils/
+        quality_tier: 1
+        tos_classification: open
+        frequency: daily
+        access: free
+        rate_limit: 3
