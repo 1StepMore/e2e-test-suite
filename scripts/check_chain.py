@@ -40,7 +40,7 @@ HEADING = "Demo Note"
 CODE = "verbatim_code"
 URL = "https://example.com"
 CELLS = ["Alpha Cell", "Beta Cell", "Gamma Cell", "Delta Cell"]
-FAKE = {"OMNI_TEST_FAKE_LLM": "1"}
+FAKE = {"OMNI_TEST_FAKE_LLM": "1", "OL_LLM_ENGINE": "llm"}
 
 MD = """# Demo Note
 

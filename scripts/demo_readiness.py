@@ -124,18 +124,36 @@ def _ai_probe_dir(kind: str) -> Path:
     d = Path(tempfile.gettempdir()) / f"ai-l2probe-{kind}"
     cfg_dir = d / ".autoinfo"
     cfg_dir.mkdir(parents=True, exist_ok=True)
+    base = (
+        "project:\n"
+        "  name: AutoInfo\n"
+        "domains:\n"
+        "  - name: medical-research\n"
+        "    active: true\n"
+        "    sources:\n"
+        "      - name: pubmed\n"
+        "        type: api\n"
+        "        url: https://eutils.ncbi.nlm.nih.gov/entrez/eutils/\n"
+        "        quality_tier: 1\n"
+        "        tos_classification: open\n"
+        "        frequency: daily\n"
+        "        access: free\n"
+        "        rate_limit: 3\n"
+    )
     if kind == "dead":
-        body = (
+        body = base + (
             "llm:\n"
+            "  engine: llm\n"
             "  provider: openai\n"
             "  model: deepseek-v4-flash\n"
-            "  api_key: sk-probe-invalid\n"
+            "  api_key: ***\n"
             "  base_url: http://127.0.0.1:9/v1\n"
             "  judgment_model: openai/deepseek-v4-flash\n"
         )
     else:
-        body = (
+        body = base + (
             "llm:\n"
+            "  engine: llm\n"
             "  provider: openai\n"
             "  model: deepseek-v4-flash\n"
             '  api_key: ""\n'
