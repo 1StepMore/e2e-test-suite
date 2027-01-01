@@ -866,9 +866,12 @@ def cells() -> list[Cell]:
                     {
                         # 三类错配之一：没有 model config。要给机器可读 code，
                         # 不能只给一坨字符串（AutoMedia#810）。
-                        "argv": [am_bin, "--json", "run", "-t", "readiness probe"],
+                        "argv": [am_bin, "--json", "run", "-t", "readiness probe", "-b", "demo"],
                         "cwd": _am_probe_dir(),
                         "env_isolate": True,
+                        # 这条只对「用户自选模型」路径成立：agent 引擎不需要 model config，
+                        # 缺配置不会出 AUTOMEDIA_CONFIG_MISSING（实测 agent 默认走到流水线）。
+                        "env": {"AUTOMEDIA_LLM_ENGINE": "llm"},
                         "expect_rc": 1,
                         "must_contain": r"AUTOMEDIA_CONFIG_MISSING",
                     },
