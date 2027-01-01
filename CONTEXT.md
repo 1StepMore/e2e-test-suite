@@ -189,13 +189,31 @@ consumers can review quality without the translation being rejected.
 
 See also: translate, glossary.
 
+## engine=agent (BYOM)
+
+The default engine form of the three product repos (AutoInfo / Omni_Localizer
+/ AutoMedia) since 2026-12-31: the product never calls a provider directly and
+needs **0 product key**. Instead the harness answers a two-file plan/answers
+convention — AutoInfo writes `<sandbox>/.autoinfo/byom/plan.jsonl` and reads
+`<sandbox>/.autoinfo/byom/answers.jsonl` (`AUTOINFO_BYOM_PLAN` /
+`AUTOINFO_BYOM_ANSWERS`), OL uses `OL_LLM_PLAN` / `OL_LLM_ANSWERS` (pending
+requests print `pending=N` and exit `4`; re-run after the harness fills
+`{req_id,text}` answers to exit `0`), and AutoMedia uses
+`AUTOMEDIA_BYOM_PLAN` / `AUTOMEDIA_BYOM_ANSWERS`. The legacy `--engine llm`
+path (`[llm]` extra + provider key) is retained as an optional comparison —
+the `pin-llm` readiness cells (2 of 34: `ai-L4`, `ol-L3`) only.
+
+See also: FAKE_LLM.
+
 ## FAKE_LLM
 
 An environment switch, set as OMNI_TEST_FAKE_LLM=1, that replaces real
 LLM calls with mock responses. It lets tests, CI runs, and MCP smoke
 testing exercise the full pipeline with zero API cost and no API keys.
-Unless real LLM keys are configured, it should always be set; unset it
-only when actual translation quality is what you need to observe.
+The default engine=agent form needs 0 product key; on the legacy
+`--engine llm` path, unless real LLM keys are configured, it should always
+be set; unset it only when actual translation quality is what you need to
+observe.
 
 See also: FAKE_PANDOC.
 

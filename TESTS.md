@@ -1,6 +1,6 @@
-# Test Instructions — Real LLM + E2E Suite
+# Test Instructions — Default `engine=agent` + optional Real LLM / E2E Suite
 
-> How to run the test suite at `/mnt/d/贯维/Omni_Suite/tests/`. Read `SETUP.md` first if you haven't filled in `.env` and `local.yaml` yet.
+> How to run the test suite at `/mnt/d/贯维/Omni_Suite/tests/`. The default `engine=agent` form needs **0 API key**; provider keys in `SETUP.md` are optional and only needed for the legacy `--engine llm` path (see below).
 
 ---
 
@@ -11,9 +11,9 @@ cd /mnt/d/贯维/Omni_Suite
 .venv_ol/bin/python -m pytest tests/test_e2e_real_llm.py -m "nightly" -v
 ```
 
-**Expected:** without API keys every test skips gracefully — the `use_real_llm` fixture skips when neither `AMD_API_KEY` nor `ZHIPU_API_KEY` is set (a skip, never a failure). The MCP-path tests additionally require a running OPP MCP server with the `save_skeleton` tool (Phase 0.5 — completed, see below).
+**Expected:** the default `engine=agent` form does **not** require `AMD_API_KEY` / `ZHIPU_API_KEY` (0 product key; the harness answers the plan/answers convention). Only the legacy `--engine llm` path needs provider keys — on that path the `use_real_llm` fixture skips gracefully when neither `AMD_API_KEY` nor `ZHIPU_API_KEY` is set (a skip, never a failure). The MCP-path tests additionally require a running OPP MCP server with the `save_skeleton` tool (Phase 0.5 — completed, see below).
 
-> **Engine form (2026-12-31+):** API keys are optional for the default `engine=agent` (BYOM, 0 product key) form. Only the `pin-llm` readiness cells, the E4 fallback (`--engine llm`), and the real-LLM nightly tests in this guide need provider keys — see [`docs/dev/readiness-engine-groups.md`](docs/dev/readiness-engine-groups.md).
+> **Engine form (2026-12-31+):** API keys are optional for the default `engine=agent` (BYOM, 0 product key) form. Only the `pin-llm` readiness cells (2 of 34 cells: `ai-L4`, `ol-L3`), the E4 fallback (`--engine llm` + `[llm]` extra), and the real-LLM nightly tests in this guide need provider keys — see [`docs/dev/readiness-engine-groups.md`](docs/dev/readiness-engine-groups.md).
 
 > **Note:** After the full implementation cycle all 14 tests passed with no skips (see below). The MCP-path tests require a running OPP MCP server with the `save_skeleton` tool — in CI or headless environments without a running server they remain skipped. When run on a machine with all MCP services running, all nightly tests pass (the captured run below is the 14-test baseline).
 
@@ -24,9 +24,10 @@ cd /mnt/d/贯维/Omni_Suite
 Already done in this session, but verify before running:
 
 ```bash
-# 1. .env has real API keys (optional for engine=agent; needed for pin-llm cells / E4 fallback / real-LLM nightly)
+# 1. Optional: .env has real API keys — NOT needed for the default engine=agent (0 key);
+#    needed only for the legacy --engine llm path / pin-llm cells / E4 fallback / real-LLM nightly
 grep -E "^(AMD_API_KEY|ZHIPU_API_KEY)=" Omni_Localizer/.env | sed 's/=.*$/=<SET>/'
-# Expected: two non-empty lines
+# Expected on the legacy path: two non-empty lines; skip this check for engine=agent
 
 # 2. local.yaml exists and is gitignored
 ls -la config/local.yaml
@@ -328,7 +329,8 @@ Collected counts re-measured on 2026-11-04 with `--collect-only`; test counts gr
 The 18-chain pipeline test (`tests/test_e2e_pipeline_full.py`, 3 inputs × 3 outputs × 2 transports) was created to exercise the full matrix. Status:
 
 - **`OMNI_TEST_FAKE_LLM=1` (hermetic)**: The T17 fix extended the fake-LLM seam to stub `span_aligner`, resolving the original HuggingFace model loading issue. However, some chains may still time out (≥60s) due to slow fixture setup or MCP server dependencies.
-- **Real API keys** (`nightly` path): The 18 chains work end-to-end when real canonical provider keys (AMD / ZHIPU) are available.
+- **Default `engine=agent` (BYOM, 0 key)**: the chains run without any provider key via the plan/answers convention; provider keys are only needed on the legacy `--engine llm` path.
+- **Legacy `--engine llm` / real API keys** (`nightly` path): The 18 chains work end-to-end when real canonical provider keys (AMD / ZHIPU) are available.
 
 Known Hermetic CI gaps:
 - `tests/test_e2e_ol_mcp.py::TestOLMCP::test_translate_md_text_preserves_markdown_structure` remains **SKIPPED** — the `OMNI_TEST_FAKE_LLM` seam doesn't fully cover the MCP `translate_md_text` tool's internal async pipeline.

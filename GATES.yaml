@@ -272,7 +272,8 @@ ci:
   authoritative_executor: GitHub Actions (ubuntu runner)
   status: active
   supersedes: ''
-  note: ''
+  note: key check is optional under the default engine=agent (BYOM, 0 key);
+    keys matter only on the legacy --engine llm path
 - id: ci-suite
   title: E2E CI suite
   group: e2e-tests.yml
@@ -297,11 +298,13 @@ ci:
   status: active
   supersedes: ''
   note: 'OL#183 (owner 2026-11-11): spark key is local-only; a missing key skips
-    nightly-llm explicitly, never an AMD/ZHIPU fallback'
+    nightly-llm explicitly, never an AMD/ZHIPU fallback. This is the legacy
+    --engine llm comparison path only; the default engine=agent form is 0 key
+    and needs no provider secret.'
 - id: nightly-llm
   title: Nightly real-LLM suite
   group: e2e-tests.yml
-  command: pytest -m nightly with real provider keys
+  command: pytest -m nightly with real provider keys (legacy --engine llm comparison; default engine=agent is 0 key)
   files_scope: 'schedule/dispatch (needs: [ci-suite, nightly-llm-preflight])'
   evidence: execution
   windows: 'no'
@@ -310,7 +313,8 @@ ci:
   status: active
   supersedes: ''
   note: tier-2/3; gated by nightly-llm-preflight (owner-local spark key); unconfigured
-    is a distinct status, never a pass
+    is a distinct status, never a pass. Default engine=agent (BYOM) needs 0 key;
+    provider keys belong only to this legacy --engine llm / pin-llm comparison.
 - id: ci-red-alert
   title: CI red alert (schedule failure -> deduped issue)
   group: nightly-alert.yml

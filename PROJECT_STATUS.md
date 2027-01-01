@@ -154,11 +154,20 @@ executed (`OSError: [WinError 1920]`).
 ## Bootstrap commands (run first in any new conversation)
 
 ```bash
-make doctor              # 7-check health (Python >=3.13, keys, pandoc, WeasyPrint, md2pptx, MCP)
+make doctor              # 7-check health (Python >=3.13, keys — optional on engine=agent, pandoc, WeasyPrint, md2pptx, MCP)
 make smoke               # Pipeline contract smoke test (pre-commit gate)
 make test-quick          # pytest tests/ -m "not nightly" -q
 export OMNI_TEST_FAKE_LLM=1
 ```
+
+> **Engine form (2026-12-31+):** the three product repos default to
+> `engine=agent` (BYOM, 0 product key — the harness answers plan/answers;
+> AutoInfo `<sandbox>/.autoinfo/byom/plan.jsonl` / `answers.jsonl`, OL
+> `OL_LLM_PLAN` / `OL_LLM_ANSWERS`, AutoMedia `AUTOMEDIA_BYOM_PLAN` /
+> `AUTOMEDIA_BYOM_ANSWERS`). Provider keys are optional: only the `pin-llm`
+> readiness cells (2 of 34: `ai-L4`, `ol-L3`) and the legacy `--engine llm`
+> path (`[llm]` extra) need them as a comparison — see
+> `docs/dev/readiness-engine-groups.md`.
 
 If `make doctor` fails, the pipeline won't work. Fix those issues before any translation task.
 On native Windows, `make` targets need a POSIX shell — prefer the explicit commands in
