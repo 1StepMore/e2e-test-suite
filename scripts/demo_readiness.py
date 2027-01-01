@@ -368,6 +368,10 @@ def run_cmd(
         env.pop(k, None)
     env.setdefault("PYTHONIOENCODING", "utf-8")
     env.setdefault("NO_COLOR", "1")
+    # never leak the host interpreter's import path into product venvs
+    # (a foreign `mcp` package shadows the product's and breaks `serve`)
+    env.pop("PYTHONPATH", None)
+    env.pop("PYTHONHOME", None)
     env.setdefault("TERM", "dumb")
     # M10: the products now default to engine=agent (BYOM plan/answers loop).
     # These cells are deterministic CLI probes with no agent harness attached,
